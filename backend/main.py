@@ -33,7 +33,6 @@ from backend.schemas import (
     UniversitySummary,
 )
 from backend.verification import verify_payment
-from backend.verifier import check_location
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
@@ -97,27 +96,21 @@ def api_scan(
 
     schools = load_universities()
     extraction = extract_payment_context(payload.page_text, schools)
-    school = next((item for item in schools if item.id == extraction.context.university_id), None)
-    location, _ = check_location(payload.url, school)
-    if school is None and extraction.context.university_name is None:
-        matching_schools = [item for item in schools if check_location(payload.url, item)[0] == "PASS"]
-        if len(matching_schools) == 1:
-            location = "PASS"
     hostname = urlsplit(payload.url).hostname if payload.url else None
     try:
         hostname = hostname.rstrip(".").encode("idna").decode("ascii") if hostname else None
     except UnicodeError:
         hostname = None
-    domain = DomainResult(url=payload.url, hostname=hostname, status="MATCH" if location == "PASS" else location)
-
     result = verify_payment(
-        domain, extraction.context, payload.qr_image_bytes,
+        {"url": payload.url, "hostname": hostname}, extraction.context, payload.qr_image_bytes,
         same_payment_request=payload.qr_image_bytes is not None and extraction.same_payment_request,
     )
     if result["qr"]["status"] == "INVALID_IMAGE":
         raise HTTPException(status_code=422, detail="QR image could not be processed")
+    page_status = next(check["status"] for check in result["checks"] if check["code"] == "PAGE_DOMAIN")
     return ScanResponse.model_validate({
         **result,
+        "domain": DomainResult(url=payload.url, hostname=hostname, status="MATCH" if page_status == "PASS" else page_status),
         "extraction_source": extraction.source,
         "processing_time_ms": round((perf_counter() - started_at) * 1000),
     })

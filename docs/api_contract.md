@@ -22,6 +22,8 @@ Gửi JSON với `source` là `web` hoặc `extension`. Ba trường `url`, `pag
 
 Decoder nhận bytes PNG/JPEG, base64 chuẩn, data URI hoặc `None`. Ảnh tối đa 3 MiB, 8 triệu pixel, 8.192 pixel mỗi chiều. Nếu Dev 1 đã chuyển base64 thành bytes để kiểm tra request, truyền trực tiếp bytes vào `verify_payment`.
 
+Gửi URL của trang web qua `url`. Có thể kiểm tra chỉ với URL. Backend đối chiếu hostname thực và đường dẫn đối tác với registry cục bộ. Tên miền đã có bằng chứng mạo danh còn hiệu lực trả `RED` và `PAGE_DOMAIN=MISMATCH`, kể cả khi thiếu văn bản hoặc QR. Nếu tên của kênh đã xác minh xuất hiện bên trong một hostname khác, `PAGE_URL_LOOKALIKE=UNKNOWN` nêu dấu hiệu và kết luận là `YELLOW` khi các kiểm tra khác chưa có mâu thuẫn độc lập. Trang có domain hợp lệ mà chỉ gửi URL trả `PAGE_DOMAIN=PASS` và tổng thể `YELLOW`. Kho demo có dữ liệu mạo danh tổng hợp. Kho chính thức dùng các bản ghi đã xác minh trong registry hiện có. Backend phân tích URL cục bộ.
+
 ## Bàn giao dữ liệu trong backend
 
 1. Dev 1 truyền URL thực của trang trong `domain.url`, hostname và trạng thái `MATCH | UNKNOWN | MISMATCH`. `MATCH` ánh xạ thành `PAGE_DOMAIN=PASS`. Kênh đối tác phải khớp cả hostname và đường dẫn đã xác minh. Domain lạ hoặc giống tên trường trả `UNKNOWN`.

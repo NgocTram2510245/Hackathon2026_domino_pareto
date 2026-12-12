@@ -4,7 +4,7 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from backend.evidence_manager import EvidenceBook
-from backend.knowledge_base import University, find_bank
+from backend.knowledge_base import Source, University, find_bank
 from backend.vietqr_parser import qr_result
 
 WARNINGS = {
@@ -73,8 +73,27 @@ def check_location(url, school, today=None, *, destination=False):
     return "UNKNOWN", None
 
 
+def _page_lookalike(url: str, registry: tuple[University, ...], today: date) -> tuple[str, Source] | None:
+    """Find a trusted hostname embedded in DNS labels owned by a different domain."""
+    try:
+        host = (urlsplit(url).hostname or "").rstrip(".").encode("idna").decode("ascii").lower()
+    except (ValueError, UnicodeError):
+        return None
+    for school in registry:
+        known_hosts = [(entry, "domain") for entry in school.official_domains]
+        known_hosts.extend((entry, "tuition_channel") for entry in school.payment_channels)
+        for entry, scope in known_hosts:
+            trusted = entry.hostname
+            if f".{trusted}." in f".{host}." and not (host == trusted or host.endswith(f".{trusted}")):
+                source = school.source(entry, scope, today)
+                if source:
+                    return trusted, source
+    return None
+
+
 def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | None, university: University | None,
-                       *, today: date | None = None, same_payment_request: bool | None = None) -> dict:
+                       *, today: date | None = None, same_payment_request: bool | None = None,
+                       page_registry: tuple[University, ...] = ()) -> dict:
     """Inputs come from server-side domain checking, evidence guard and decode_qr."""
     today = today or date.today()
     domain = domain or {}
@@ -114,6 +133,12 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
     def location_check(code, url, ref, destination):
         status, source = check_location(url, university if destination else page_school, today,
                                         destination=destination)
+        if not destination and domain.get("url") and status != "MISMATCH":
+            for candidate in page_registry:
+                observed_status, observed_source = check_location(url, candidate, today)
+                if observed_status == "MISMATCH":
+                    status, source = observed_status, observed_source
+                    break
         if not destination and status == "PASS":
             # A hostname alone cannot establish that the observed page used HTTPS.
             prior = domain.get("status")
@@ -127,9 +152,17 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
                    "PASS": "Địa chỉ khớp với nguồn đối chứng."}[status]
         check(code, status, source.note if source else None, url if destination else observed,
               message, ref, kb_ref)
+        return status
 
     page_ref = book.add("WEB", "PAGE_URL", "url" if domain.get("url") else "hostname", observed) if observed else None
-    location_check("PAGE_DOMAIN", page_url, page_ref, False)
+    page_status = location_check("PAGE_DOMAIN", page_url, page_ref, False)
+    if page_status == "UNKNOWN" and domain.get("url"):
+        lookalike = _page_lookalike(page_url, page_registry, today)
+        if lookalike:
+            trusted, source = lookalike
+            check("PAGE_URL_LOOKALIKE", "UNKNOWN", trusted, observed,
+                  "Tên kênh đã xác minh xuất hiện bên trong một tên miền khác.",
+                  page_ref, book.citation(source, trusted))
     action = web("action")
     purpose = web("purpose")
     tuition = bool(action and purpose and extracted.get("action") == "PAY_TUITION"

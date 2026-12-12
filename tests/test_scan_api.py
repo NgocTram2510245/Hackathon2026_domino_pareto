@@ -2,6 +2,7 @@
 
 import base64
 import json
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend import database
+from backend import database, verifier
 from backend.main import app
 from backend.schemas import MAX_QR_BYTES, PaymentContext
 
@@ -22,6 +23,16 @@ SCAN_INPUT = {"source": "web", "page_text": "Học phí học kỳ 1"}
 @pytest.fixture
 def enable_mocks(monkeypatch):
     monkeypatch.setenv("TRUSTGATE_ENABLE_MOCKS", "1")
+
+
+@pytest.fixture
+def registry_reference_date(monkeypatch):
+    class RegistryDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 12)
+
+    monkeypatch.setattr(verifier, "date", RegistryDate)
 
 
 def test_trustgate_endpoints_and_openapi():
@@ -49,6 +60,53 @@ def test_mock_requires_explicit_enablement(monkeypatch):
     monkeypatch.setenv("TRUSTGATE_DATA_MODE", "demo")
     response = client.post("/api/scan?mock=GREEN", json=SCAN_INPUT)
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("source", ["web", "extension"])
+def test_url_only_detects_a_registered_impersonating_page(monkeypatch, registry_reference_date, source):
+    monkeypatch.setenv("TRUSTGATE_DATA_MODE", "demo")
+    url = "http://impostor.localhost/tuition"
+    response = client.post("/api/scan", json={"source": source, "url": url})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "RED"
+    assert body["domain"]["status"] == "MISMATCH"
+    assert body["extraction_source"] is None
+    assert body["qr"]["status"] == "NOT_PROVIDED"
+    check = next(check for check in body["checks"] if check["code"] == "PAGE_DOMAIN")
+    assert check["status"] == "MISMATCH"
+    linked = [item for item in body["evidence"] if item["id"] in check["evidence_ids"]]
+    assert any(item["source"] == "PAGE_URL" and item["value"] == url for item in linked)
+    assert any(item["registry_id"] == "demo-impostor" and item["scope"] == "impersonation" for item in linked)
+
+
+@pytest.mark.parametrize(
+    ("url", "domain_status", "lookalike"),
+    [
+        ("https://fpo.hcmute.edu.vn/thu-tuc", "MATCH", False),
+        ("https://e-bills.vn/pay/hcmute", "MATCH", False),
+        ("https://e-bills.vn/pay/hcmute-other", "UNKNOWN", False),
+        ("https://fpo.hcmute.edu.vn.example.test/pay", "UNKNOWN", True),
+        ("https://example.test/?next=https://fpo.hcmute.edu.vn", "UNKNOWN", False),
+        ("https://impostor.localhost/tuition", "UNKNOWN", False),
+    ],
+)
+def test_web_url_checks_use_the_actual_host_and_scoped_path(
+    monkeypatch, registry_reference_date, url, domain_status, lookalike,
+):
+    monkeypatch.setenv("TRUSTGATE_DATA_MODE", "official")
+    response = client.post("/api/scan", json={"source": "web", "url": url})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "YELLOW"
+    assert body["domain"]["status"] == domain_status
+    checks = {check["code"]: check for check in body["checks"]}
+    assert ("PAGE_URL_LOOKALIKE" in checks) == lookalike
+    if lookalike:
+        check = checks["PAGE_URL_LOOKALIKE"]
+        assert check["status"] == "UNKNOWN"
+        assert check["expected"] == "fpo.hcmute.edu.vn"
+        assert check["actual"] == url
 
 
 @pytest.mark.parametrize(
