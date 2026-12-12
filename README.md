@@ -74,6 +74,25 @@ Nếu bỏ trống key hoặc mất Internet, `POST /api/scan` tự động chuy
 | 2. Domain + Context (không đọc QR) | 1/11 (9%) | 0/10 (0%) | 0/6 | 16/32 | 0.5 ms |
 | 3. TrustGate AI Full (4 lớp) | **11/11 (100%)** | **10/10 (100%)** | **0/6** | **32/32** | 83.6 ms |
 
+### Đo riêng giá trị của Gemini (14 câu tiếng Việt, nhãn gán tay)
+Mỗi câu chạy qua đúng `POST /api/scan` hai lần: chỉ regex, rồi regex + Gemini thật. Câu hỏi được trả lời: lớp AI giúp được gì mà luật cố định không làm được.
+```powershell
+# Cần GEMINI_API_KEY trong backend/.env
+.\.venv\Scripts\python.exe -m eval.ai_value
+# Chỉ regex, không gọi mạng
+.\.venv\Scripts\python.exe -m eval.ai_value --offline
+```
+
+| Chỉ số (1 lượt chạy, 12/12/2026) | Chỉ regex | Regex + Gemini |
+|---|---:|---:|
+| Hiểu đúng yêu cầu đóng học phí | 3/11 | **9/11** |
+| Nhận đúng phương thức thanh toán | 6/11 | **10/11** |
+| Kết luận đúng nhãn | 5/14 | **8/14** |
+| Bắt được ca lừa đảo (ĐỎ) | 2/6 | 3/6 |
+| Báo XANH nhầm / ĐỎ nhầm | 0 / 0 | 0 / 0 |
+
+Dữ liệu tổng hợp, quy mô nhỏ; Gemini có thể trả lời khác nhau giữa các lần chạy. Giới hạn đã biết: ở ca A1, regex đọc nhầm tên ngân hàng thành "để thanh toán" nên kết luận VÀNG thay vì XANH.
+
 ---
 
 ## Tài liệu liên quan
