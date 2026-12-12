@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrustGate AI — Người thân nhờ chuyển tiền gấp?</title>
+  <meta name="description" content="Đối chiếu tài khoản trong mã QR với sổ tài khoản tin cậy lưu trên máy trước khi chuyển tiền cho người thân.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/nguoi-than.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="TrustGate AI — trang chủ">
+        <img src="/static/favicon.svg" alt="" width="28" height="28">
+        <span>TrustGate <strong>AI</strong></span>
+      </a>
+      <div class="topbar-meta">
+        <a class="link-muted" href="/">Học phí</a>
+        <span class="pill pill-ok">Chạy trên máy này</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="phone">
+    <section class="intro">
+      <p class="eyebrow">Người thân nhắn chuyển tiền gấp?</p>
+      <h1>Kiểm tra tài khoản trước khi chuyển.</h1>
+      <p class="lead">Kẻ gian có thể chiếm nick Zalo, Facebook, giả cả giọng nói và khuôn mặt. Nhưng tiền vẫn phải vào <b>một tài khoản</b>. TrustGate đọc tài khoản trong mã QR và so với tài khoản bạn <b>đã xác minh</b> của người thân.</p>
+    </section>
+
+    <section class="card pad" aria-labelledby="check-title">
+      <h2 id="check-title" class="card-title">Kiểm tra yêu cầu chuyển tiền</h2>
+
+      <div class="demo-cases" aria-label="Kịch bản demo">
+        <span class="demo-label">Chạy thử kịch bản (dữ liệu mô phỏng):</span>
+        <div class="demo-buttons">
+          <button type="button" class="chip" data-demo="ok">Mẹ · đúng tài khoản</button>
+          <button type="button" class="chip" data-demo="hacked">Nick Mẹ bị chiếm · tài khoản lạ</button>
+          <button type="button" class="chip" data-demo="unknown">Chị Lan · chưa có trong sổ</button>
+        </div>
+      </div>
+
+      <form id="check-form" novalidate>
+        <div class="field">
+          <label for="sender">Người đang nhắn tự nhận là</label>
+          <select id="sender"></select>
+        </div>
+
+        <div class="field">
+          <label for="message">Tin nhắn nhận được <span class="optional">(không bắt buộc)</span></label>
+          <textarea id="message" rows="4" maxlength="2000"
+                    placeholder="Dán tin nhắn từ Zalo, Messenger… để tìm dấu hiệu thường gặp khi nick bị chiếm."></textarea>
+        </div>
+
+        <div class="field">
+          <span class="label" id="qr-label">Ảnh mã QR hoặc ảnh chụp màn hình</span>
+          <label id="dropzone" class="dropzone" for="qr-file" aria-labelledby="qr-label">
+            <input id="qr-file" type="file" accept="image/*" class="visually-hidden">
+            <span class="dropzone-icon" aria-hidden="true">⇪</span>
+            <span><b>Chọn ảnh</b> từ thư viện, kéo thả hoặc dán (Ctrl+V)</span>
+            <span class="hint">Ảnh được đọc ngay trên máy, không gửi đi đâu.</span>
+          </label>
+          <div id="qr-preview" class="qr-preview" hidden>
+            <img id="qr-image" alt="Ảnh đã chọn">
+            <div class="qr-preview-info">
+              <span id="qr-name" class="qr-name"></span>
+              <button type="button" id="qr-remove" class="btn-link">Bỏ ảnh</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="typed-account">Hoặc số tài khoản trong tin nhắn <span class="optional">(nếu không có mã QR)</span></label>
+          <input id="typed-account" type="text" maxlength="30" autocomplete="off" spellcheck="false" placeholder="Ví dụ: 000DEMOLA">
+          <p id="form-error" class="field-error" role="alert" hidden></p>
+        </div>
+
+        <div class="actions">
+          <button type="submit" id="check-submit" class="btn btn-primary">Kiểm tra</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="result-title">
+      <div class="mode-row">
+        <h2 id="result-title" class="section-heading">Kết quả</h2>
+        <div class="segmented" role="group" aria-label="Chế độ hiển thị">
+          <button type="button" data-mode="simple" aria-pressed="true">Đơn giản</button>
+          <button type="button" data-mode="detail" aria-pressed="false">Chi tiết</button>
+        </div>
+      </div>
+      <p class="hint quiet-note">Chỉ kiểm tra khi bạn bấm: không chạy ngầm, không gửi thông báo. Khớp thì hiện gọn, chỉ khi có mâu thuẫn mới hiện cảnh báo lớn.</p>
+      <div id="result" aria-live="polite">
+        <div class="card empty-result">Chọn người đang nhắn, dán tin nhắn (nếu có) và chọn ảnh mã QR, rồi bấm <b>Kiểm tra</b>.</div>
+      </div>
+    </section>
+
+    <section class="card pad" aria-labelledby="book-title">
+      <div class="book-head">
+        <h2 id="book-title" class="card-title">Sổ tin cậy</h2>
+        <span class="pill pill-muted">Lưu trên máy này</span>
+      </div>
+      <p class="hint">Chỉ lưu tài khoản bạn đã gọi điện xác minh với chính người đó. Sổ nằm trong trình duyệt của máy này, không gửi lên máy chủ.</p>
+      <ul id="book" class="book"></ul>
+
+      <details id="add-box" class="add-contact">
+        <summary>Thêm người thân hoặc tài khoản</summary>
+        <form id="add-form" novalidate>
+          <div class="field">
+            <label for="add-name">Tên gọi</label>
+            <input id="add-name" type="text" maxlength="40" placeholder="Ví dụ: Mẹ, Chị Lan" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="add-phone">Số điện thoại <span class="optional">(để bấm gọi lại, không bắt buộc)</span></label>
+            <input id="add-phone" type="tel" maxlength="15" inputmode="tel" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="add-bank">Ngân hàng</label>
+            <select id="add-bank"></select>
+          </div>
+          <div class="field">
+            <label for="add-account">Số tài khoản</label>
+            <input id="add-account" type="text" maxlength="25" inputmode="text" autocomplete="off" spellcheck="false">
+          </div>
+          <p id="add-error" class="field-error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="submit" class="btn btn-primary">Lưu vào sổ</button>
+          </div>
+        </form>
+      </details>
+
+      <div class="book-actions">
+        <button type="button" id="seed" class="btn btn-ghost">Nạp dữ liệu mẫu</button>
+        <button type="button" id="clear-book" class="btn-link">Xóa sổ</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    TrustGate AI · Hackathon HCMUTE 2026 · Domino Pareto — Kết quả hỗ trợ ra quyết định. Luôn gọi lại cho người thân bằng số điện thoại đã lưu trước khi chuyển tiền.
+  </footer>
+
+  <dialog id="alarm" class="alarm" aria-labelledby="alarm-title">
+    <div class="verdict verdict-RED">
+      <div class="verdict-head">
+        <div class="verdict-icon" aria-hidden="true">!</div>
+        <div>
+          <div class="verdict-status">MÂU THUẪN — DỪNG LẠI</div>
+          <h2 id="alarm-title" class="verdict-title"></h2>
+        </div>
+      </div>
+      <p id="alarm-text" class="verdict-summary"></p>
+      <div class="verdict-actions">
+        <div id="alarm-call"></div>
+        <button type="button" id="alarm-close" class="btn btn-ghost">Đã hiểu, xem chi tiết</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/static/vendor/jsQR.js"></script>
+  <script src="/static/qr-decoder.js"></script>
+  <script src="/static/nguoi-than.js"></script>
+</body>
+</html>

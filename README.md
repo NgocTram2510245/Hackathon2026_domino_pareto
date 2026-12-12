@@ -23,6 +23,7 @@ Bấm đúp **`run_demo.bat`** (bật `TRUSTGATE_DATA_MODE=demo`, lắng nghe c�
 * **Web App:** <http://127.0.0.1:8000> (gồm 5 nút demo 1-click gọi API thật: *Hợp lệ · Tên miền giả · QR bị tráo · Đối tác lạ · AI ngữ cảnh*)
 * **Bộ demo 1 (4 trang HTML chuẩn):** <http://127.0.0.1:8000/demo/>
 * **Swagger API docs:** <http://127.0.0.1:8000/docs>
+* **Người thân nhờ chuyển tiền gấp — Sổ tin cậy (trang cho điện thoại):** <http://127.0.0.1:8000/static/nguoi-than.html> (xem mục 4)
 
 *(Ghi chú: `run.bat` dùng để khởi động server theo cấu hình `TRUSTGATE_DATA_MODE=official` trong `backend/.env`.)*
 
@@ -42,6 +43,14 @@ Mở trên Chrome/Edge (`*.localhost` tự trỏ về máy cục bộ, không c�
 1. Mở `chrome://extensions` và bật **Developer mode**.
 2. Chọn **Load unpacked** → trỏ vào thư mục `extension/`.
 3. Mở bất kỳ trang demo nào, bấm biểu tượng **TrustGate AI** → **Quét trang này** → **Xem chi tiết trên Web App**.
+
+### 4. Người thân nhờ chuyển tiền gấp — Sổ tin cậy (trang cho điện thoại)
+Mở <http://127.0.0.1:8000/static/nguoi-than.html> (thu cửa sổ về cỡ điện thoại hoặc bật chế độ thiết bị di động trong DevTools). Kẻ gian có thể chiếm nick Zalo/Facebook, giả giọng và khuôn mặt, nhưng tiền vẫn phải vào một tài khoản. Trang đọc mã QR **ngay trên máy** (jsQR, cùng bộ đọc với Extension), kiểm VietQR + CRC theo cùng luật với `backend/vietqr_parser.py`, rồi so tài khoản nhận với **Sổ tin cậy**: các tài khoản người thân mà người dùng đã gọi điện xác minh, lưu trong trình duyệt (`localStorage`). Ảnh, tin nhắn và sổ không gửi lên máy chủ.
+* **Mẹ · đúng tài khoản** → **GREEN** (hiện gọn, không làm phiền)
+* **Nick Mẹ bị chiếm · tài khoản lạ** → **RED** (hộp cảnh báo chặn màn hình + nút gọi lại bằng số đã lưu)
+* **Chị Lan · chưa có trong sổ** → **YELLOW** (một dòng hướng dẫn + một nút, xác minh xong mới lưu vào sổ)
+
+Luật: khớp tài khoản đã lưu → GREEN; khác tài khoản đã lưu → RED; chưa lưu → YELLOW. Phần tìm dấu hiệu trong tin nhắn (gấp, mượn, đang họp, tài khoản của bạn…) là **dò từ khóa, không phải AI**, chỉ để tham khảo và không quyết định kết quả. Có chế độ hiển thị **Đơn giản / Chi tiết** (bằng chứng `QR_01`, `SO_xx`, `MSG_xx`). Dữ liệu mẫu tổng hợp: ngân hàng `000000`, tài khoản `000DEMOME`/`000DEMOLA`, số điện thoại `000…`; ảnh QR mẫu tạo bằng `.venv\Scripts\python.exe -m demo.relative.generate`. Thêm `?demo=ok`, `?demo=hacked` hoặc `?demo=unknown` vào địa chỉ để chạy thẳng một kịch bản khi quay video.
 
 ---
 

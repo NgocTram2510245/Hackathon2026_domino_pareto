@@ -9,4 +9,4 @@ Baseline FastAPI và dữ liệu mock TrustGate được triển khai riêng the
 
 ## jsQR 1.4.0
 
-Decoder Apache-2.0 của [jsQR](https://github.com/cozmo/jsQR/tree/v1.4.0) được đóng gói tại `extension/vendor/jsQR.js` cùng giấy phép `extension/vendor/jsQR.LICENSE`. TrustGate thêm tín hiệu khi tìm thấy cụm định vị, cô lập tùy chọn mỗi lần gọi và từ chối trả chuỗi không đầy đủ khi gặp chế độ QR chưa hỗ trợ.
+Decoder Apache-2.0 của [jsQR](https://github.com/cozmo/jsQR/tree/v1.4.0) được đóng gói tại `extension/vendor/jsQR.js` cùng giấy phép `extension/vendor/jsQR.LICENSE` (bản sao giống hệt tại `frontend/vendor/` cho trang Sổ tin cậy). TrustGate thêm tín hiệu khi tìm thấy cụm định vị, cô lập tùy chọn mỗi lần gọi và từ chối trả chuỗi không đầy đủ khi gặp chế độ QR chưa hỗ trợ.
