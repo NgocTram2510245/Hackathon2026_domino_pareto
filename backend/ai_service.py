@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
 import httpx
+
+from backend.llm_provider import DEFAULT_MODEL, GEMINI_URL
 
 
 def fallback_rule_based(record: dict[str, Any], risk_score: float, risk_level: str, rule_reasons: list[str]) -> dict[str, Any]:
@@ -34,20 +37,22 @@ def fallback_rule_based(record: dict[str, Any], risk_score: float, risk_level: s
 def enrich_with_ai(record: dict[str, Any], risk_score: float, risk_level: str, rule_reasons: list[str]) -> dict[str, Any]:
     """Call Gemini API if GEMINI_API_KEY is present; otherwise gracefully fall back."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_MODEL
 
-    if not api_key:
+    if not api_key or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", model):
         return fallback_rule_based(record, risk_score, risk_level, rule_reasons)
 
+    # The starter dashboard needs only its bounded risk result for enrichment.
+    metrics = {"risk_score": float(risk_score), "risk_level": risk_level} if risk_level in {"LOW", "MEDIUM", "HIGH"} else {}
     prompt = (
         "Bạn là trợ lý phân tích dữ liệu. Dựa DUY NHẤT vào dữ liệu JSON dưới đây "
         "(KHÔNG bịa thêm số liệu ngoài đầu vào), hãy trả về JSON hợp lệ với đúng 3 khóa: "
         '"summary" (1 câu tiếng Việt ngắn gọn), "recommendation" (1 câu hành động cụ thể), '
         '"confidence" (số thực 0.0-1.0).\n'
-        f"Dữ liệu: {json.dumps({'record': record, 'risk_score': risk_score, 'risk_level': risk_level, 'rule_reasons': rule_reasons}, ensure_ascii=False)}"
+        f"Dữ liệu: {json.dumps(metrics, ensure_ascii=False)}"
     )
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    url = f"{GEMINI_URL}/{model}:generateContent"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -58,7 +63,7 @@ def enrich_with_ai(record: dict[str, Any], risk_score: float, risk_level: str, r
 
     try:
         with httpx.Client(timeout=10.0) as client:
-            resp = client.post(url, json=payload)
+            resp = client.post(url, headers={"x-goog-api-key": api_key}, json=payload)
             resp.raise_for_status()
             data = resp.json()
         raw_text = data["candidates"][0]["content"]["parts"][0]["text"]

@@ -4,6 +4,8 @@
 
 Client gọi `/api/scan` để xác minh thực tế. Các fixture giao diện qua query `mock` chỉ bật khi server đặt `TRUSTGATE_ENABLE_MOCKS=1`. Đặt `TRUSTGATE_DATA_MODE=demo` để chạy bộ dữ liệu demo qua chính pipeline thực tế.
 
+Chế độ `demo` bật VietQR động với dữ liệu tổng hợp. Chế độ `official` bật khi server đặt `TRUSTGATE_ENABLE_DYNAMIC_QR=1`. Khi tính năng tắt, QR động hợp lệ trả `qr.status=UNSUPPORTED` và `qr.reason=DYNAMIC_DISABLED`. API vẫn nhận các request cũ.
+
 ## Request và lỗi ảnh
 
 Gửi JSON với `source` là `web` hoặc `extension`. Ba trường `url`, `page_text`, `qr_image_base64` là chuỗi hoặc `null`. Cần ít nhất một đầu vào có dữ liệu. Ví dụ tra tên miền:
@@ -28,7 +30,7 @@ Gửi URL của trang web qua `url`. Có thể kiểm tra chỉ với URL. Backe
 
 1. Dev 1 truyền URL thực của trang trong `domain.url`, hostname và trạng thái `MATCH | UNKNOWN | MISMATCH`. `MATCH` ánh xạ thành `PAGE_DOMAIN=PASS`. Kênh đối tác phải khớp cả hostname và đường dẫn đã xác minh. Domain lạ hoặc giống tên trường trả `UNKNOWN`.
 2. `guarded_extracted` dùng ID từ registry (hiện có `DEMO`, `HCMUT`, `HCMUTE`), `action=PAY_TUITION`, `purpose=TUITION` và `method=VIETQR | BANK_TRANSFER | PAYMENT_URL`; core cũng nhận alias `URL`. `amount` là số nguyên VND, `account` và `bank_bin` là chuỗi giữ nguyên số 0 đầu. Giá trị thiếu hoặc mơ hồ để `null`. Mỗi claim dùng đối chiếu có `evidence_quotes` nguyên văn và Dev 1 kiểm tra quote hỗ trợ đúng giá trị.
-3. Server đặt `same_payment_request=True` khi ghép được ảnh với đúng một khoản. Khi có nhiều khoản chưa phân biệt được, truyền `False`. Server chọn registry bằng `TRUSTGATE_DATA_MODE=official|demo`. Hai quyết định này nằm ngoài JSON công khai.
+3. Server xác định ghép khoản từ hướng dẫn thanh toán gắn với QR trong cùng chỉ dẫn rõ ràng hoặc mã hóa đơn/tham chiếu ở hai nguồn khớp. Với VietQR động thiếu cặp mã hóa đơn/tham chiếu, MSSV có quy tắc registry và số tiền cùng khớp có thể xác nhận một khoản đã được nhận diện. Quy tắc này chỉ dùng khi ngữ cảnh đủ rõ. Dấu hiệu QR minh họa, QR của sinh viên/hóa đơn/biểu mẫu khác, hoặc có nhiều lựa chọn chưa phân biệt được giữ `PAYMENT_CONTEXT=UNKNOWN`. Nếu mã hóa đơn khớp và MSSV lệch, bộ xác minh ghi nhận lệch MSSV. Server chọn registry bằng `TRUSTGATE_DATA_MODE=official|demo`.
 4. Bản ghi trường gồm `id`, `name`, `aliases`, `official_domains`, `payment_channels`, `verified_accounts`, `account_policy` và `evidence`. Nguồn đối chứng có ID, phạm vi, URL nguồn, ngày xác minh, hạn nếu có và nhãn `synthetic`. Trường chưa có trong registry vẫn cho phép so một claim trên trang với QR đã ghép đúng khoản.
 
 ```python
@@ -53,6 +55,20 @@ Trong chế độ `official`, backend đối chiếu tên trường trích xuấ
 - **GREEN** khi các kiểm tra bắt buộc của phương thức đều đạt và các dữ kiện đưa vào đối chiếu đều khớp. Với VietQR, cần xác minh cả đích nhận tiền; với QR URL, cần xác minh kênh học phí đúng phạm vi.
 
 Mỗi check trả `code, status, expected, actual, message, evidence_ids`; status là `PASS | MISMATCH | UNKNOWN`. Giá trị so sánh có thể là chuỗi, số, object, list hoặc `null`. Client tra ID trong `evidence` của chính response. Bằng chứng giữ `id, source, field, value` và các thuộc tính theo nguồn, như `quote` của trang hoặc `scope, synthetic, source_url, verified_at, valid_until` của registry.
+
+### Trường VietQR động và dữ liệu công khai
+
+| Trường | Nguồn và kiểu |
+| --- | --- |
+| `qr.initiation_method` | Chuỗi `11` cho tĩnh hoặc `12` cho động, lấy từ VietQR; `null` khi không có. |
+| `student_id` | Chuỗi nullable. Trang dùng nhãn MSSV. QR dùng mẫu tham chiếu có nguồn còn hiệu lực của trường. |
+| `invoice_reference` | Chuỗi nullable. Trang dùng nhãn hóa đơn. QR dùng TLV `62.01`. |
+| `payment_reference` | Chuỗi nullable. Trang dùng nhãn mã tham chiếu. QR dùng TLV `62.05`. |
+| `description` | Chuỗi nullable. Trang dùng nhãn nội dung chuyển khoản. QR dùng TLV `62.08`. |
+
+Mã so sánh động gồm `QR_STUDENT_ID`, `QR_INVOICE_REFERENCE`, `QR_PAYMENT_REFERENCE`, `QR_DESCRIPTION`. Core so chuỗi gốc có quote. Response hiển thị `[đã ẩn]` cho các định danh và nội dung riêng tư có giá trị, kể cả trong `checks` và bằng chứng. Response ở chế độ `official` cũng ẩn số tài khoản. Backend bỏ query và fragment khỏi URL trang và URL QR hiển thị. Phần đối chiếu nội bộ vẫn dùng URL gốc.
+
+Gemini nhận các cụm học phí và alias trường được chọn cục bộ. MSSV, mã hóa đơn, tham chiếu, nội dung chuyển khoản và thông tin người nhận được xử lý cục bộ. Khi bước chọn cụm gặp lỗi, hệ thống dùng fallback và bỏ qua yêu cầu Gemini. Khi dùng chung origin với backend, frontend gọi `/api/scan` trực tiếp. Với Extension có origin riêng, thêm chính xác `chrome-extension://<id>` vào danh sách `TRUSTGATE_ALLOWED_ORIGINS` trên server trước khi nghiệm thu.
 
 ## Nghiệm thu qua `POST /api/scan`
 
@@ -81,6 +97,29 @@ curl.exe -H "Content-Type: application/json" --data-binary "@backend/fixtures/sc
 ```
 
 Trên nhánh chỉ có Dev 2, `python -m pytest tests/test_scan_fixtures.py -q` kiểm tra cùng body và cùng đáp án bằng core thật với claim đã gắn nhãn. Kết quả nghiệm thu HTTP được đo riêng bằng lệnh TestClient ở trên.
+
+### Ví dụ gửi qua HTTP
+
+```json
+{"source":"web","url":"http://school.localhost/tuition"}
+```
+
+Đầu vào có ảnh thật cho ca GREEN và RED có thể tạo từ fixture bằng lệnh sau. Các ví dụ response rút gọn chỉ minh họa các trường quyết định giao diện cần đọc.
+
+```bash
+python -m demo.verify_qr demo/assets/dynamic/SV001.png --context demo/dynamic/SV001.json --request > scan-demo.json
+curl -H 'Content-Type: application/json' --data-binary @scan-demo.json http://127.0.0.1:8000/api/scan
+```
+
+```json
+{"status":"GREEN","data_mode":"demo","qr":{"status":"DECODED","initiation_method":"12"},"checks":[{"code":"QR_DESTINATION","status":"PASS"}]}
+```
+```json
+{"status":"RED","data_mode":"demo","qr":{"status":"DECODED"},"checks":[{"code":"QR_ACCOUNT_MISMATCH","status":"MISMATCH"}]}
+```
+```json
+{"status":"YELLOW","data_mode":"demo","qr":{"status":"NOT_PROVIDED"},"checks":[{"code":"PAGE_DOMAIN","status":"PASS"}]}
+```
 
 ## API nhập liệu của starter
 

@@ -17,6 +17,7 @@ FIELD_NAMES = {"account": "Tài khoản", "bank_bin": "BIN ngân hàng", "amount
 DYNAMIC_FIELDS = {"student_id": "MSSV", "invoice_reference": "Mã hóa đơn",
                   "payment_reference": "Mã tham chiếu", "description": "Nội dung chuyển khoản"}
 QR_WARNINGS = {
+    "DYNAMIC_DISABLED": "Môi trường này chưa bật xác minh VietQR động.",
     "SELECT_ONE_QR": "Ảnh chứa nhiều mã QR. Hãy cắt ảnh chỉ còn mã của khoản đang kiểm tra.",
     "INVALID_CRC": "CRC không khớp. Hãy lấy lại mã từ thông báo gốc.",
     "UNREADABLE": "Chưa đọc được QR. Hãy thử ảnh gốc rõ nét hơn.",
@@ -202,7 +203,8 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
     selected = (extracted.get("same_payment_request") if same_payment_request is None
                 else same_payment_request) is True
     check("PAYMENT_CONTEXT", "PASS" if tuition and selected else "UNKNOWN", "PAY_TUITION",
-          extracted.get("action"), "Kiểm tra yêu cầu học phí và QR có thuộc cùng một khoản.",
+          extracted.get("action"), "Đã đối chiếu ngữ cảnh của QR và khoản học phí." if tuition and selected
+          else "Chưa đủ căn cứ xác định QR thuộc khoản học phí đang xét.",
           action, purpose)
 
     kind = qr.get("type")
@@ -327,8 +329,11 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
                   pair, policy_message, qr_ref,
                   flow_ref, guidance_ref, book.citation(record, policy.model_dump()) if record else None)
         record = verified or account_record
+        destination_message = "Kiểm tra cặp BIN và tài khoản nhận học phí."
+        if not verified and university and not university.verified_accounts:
+            destination_message = "Danh mục trường chưa có tài khoản nhận học phí đã xác minh phù hợp."
         check("QR_DESTINATION", "PASS" if verified else "UNKNOWN", pair if verified else None,
-              pair, "Kiểm tra cặp BIN và tài khoản nhận học phí.", qr_ref,
+              pair, destination_message, qr_ref,
               book.citation(record, pair) if record else None)
 
     first_conflict = next((c for c in checks if c["status"] == "MISMATCH"), None)

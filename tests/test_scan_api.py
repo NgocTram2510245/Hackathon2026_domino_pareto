@@ -13,6 +13,7 @@ from PIL import Image
 from backend import database, verification, verifier
 from backend.main import app
 from backend.official_guidance import OfficialGuidance
+from backend.scan_privacy import REDACTED
 from backend.schemas import MAX_QR_BYTES, PaymentContext
 
 
@@ -237,7 +238,8 @@ def test_scan_keeps_decoded_transfer_details(monkeypatch, registry_reference_dat
     payload = json.loads((FIXTURES_DIR / "scan_contract" / "01-green-matched.json").read_text(encoding="utf-8"))
     qr = client.post("/api/scan", json=payload).json()["qr"]
     assert qr["status"] == "DECODED"
-    assert qr["description"] == "DEMO ONLY!"
+    # The transfer note can identify a person, so the public response keeps the field but hides its value.
+    assert qr["description"] == REDACTED
     assert qr["initiation_method"] == "11"
     assert {"invoice_reference", "payment_reference", "student_id"} <= qr.keys()
 
