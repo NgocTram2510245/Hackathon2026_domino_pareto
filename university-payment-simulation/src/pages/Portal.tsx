@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowRight, BookOpen, Building2, GraduationCap, Landmark, Library, ReceiptText, Search, Wallet, Wrench } from 'lucide-react'
+import { ArrowDown, ArrowRight, Building2, GraduationCap, Landmark, Library, QrCode, ReceiptText, Search, ShieldCheck, UserSearch, Wallet, Wrench } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 const schools = [
@@ -29,12 +29,11 @@ export default function Portal({ suffix }: { suffix: string }) {
         <p>Chọn trường, tra cứu học phí theo mã sinh viên và xem hướng dẫn thanh toán bằng mã QR.</p>
         <a className="button light" href="#truong">Chọn trường đại học <ArrowDown size={17} /></a>
       </div>
-      <div className="hero-visual" aria-hidden="true">
-        <div className="orbit orbit-large" /><div className="orbit orbit-small" />
-        <span className="hero-tile tile-back"><BookOpen size={45} strokeWidth={1.4} /></span>
-        <span className="hero-tile tile-front"><GraduationCap size={90} strokeWidth={1.25} /></span>
-        <span className="spark spark-one">✦</span><span className="spark spark-two">✦</span>
-      </div>
+      <ul className="hero-points">
+        <li><span><UserSearch size={19} /></span>Tra cứu học phí theo mã số sinh viên</li>
+        <li><span><QrCode size={19} /></span>Thanh toán bằng mã VietQR</li>
+        <li><span><ShieldCheck size={19} /></span>Đối chiếu thông tin thụ hưởng trước khi chuyển</li>
+      </ul>
     </section>
     <section className="portal-section" aria-labelledby="services-title">
       <h2 id="services-title">Dịch vụ thanh toán</h2>
