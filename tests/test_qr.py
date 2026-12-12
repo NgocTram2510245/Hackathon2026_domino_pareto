@@ -112,3 +112,9 @@ def test_dimensions_and_image_statuses():
                                         ("lời nhắn", "TEXT"), ("tel:123", "UNSUPPORTED")])
 def test_classify_non_vietqr(value, kind):
     assert classify_qr(value)["type"] == kind
+
+
+def test_other_emvco_network_is_recognized_without_exposing_a_destination():
+    qr = classify_qr(with_crc("00020101021126080004TEST5204599953038405802US5904Test6004City"))
+    assert (qr["status"], qr["reason"], qr["crc_valid"]) == ("UNSUPPORTED", "UNSUPPORTED_EMVCO", True)
+    assert qr["account"] is None and qr["amount"] is None

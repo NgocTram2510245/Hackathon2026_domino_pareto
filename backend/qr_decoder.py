@@ -1,4 +1,4 @@
-"""Decode a single uploaded PNG/JPEG, without visiting QR links."""
+"""Decode uploaded images and classify exact QR text without visiting links."""
 
 import base64
 import binascii

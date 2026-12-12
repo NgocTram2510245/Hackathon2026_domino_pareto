@@ -1,0 +1,324 @@
+/* Run with Node and playwright-core. See docs/QR_ACQUISITION.md for setup. */
+"use strict";
+
+const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const { mkdtemp, cp, readFile, writeFile, rm } = require("node:fs/promises");
+const { createServer } = require("node:http");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { test } = require("node:test");
+const { chromium } = require("playwright-core");
+
+const root = join(__dirname, "..");
+const defaultApi = "http://127.0.0.1:8000";
+const api = process.env.TRUSTGATE_BROWSER_API || defaultApi;
+const simulation = process.env.TRUSTGATE_SIMULATION_URL || "http://127.0.0.1:5173";
+
+async function listen(handler) {
+  const server = createServer(handler);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { server, origin: `http://127.0.0.1:${server.address().port}` };
+}
+
+test("MV3 popup acquisition, screenshot, and API handoff", { timeout: 120000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "trustgate-browser-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const extension = join(dir, "extension");
+  await cp(join(root, "extension"), extension, { recursive: true });
+  const manifestPath = join(extension, "manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  assert.deepEqual(manifest.permissions, ["activeTab", "scripting"]);
+  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1:8000/*"]);
+  if (api !== defaultApi) {
+    const popupPath = join(extension, "popup.js");
+    const script = await readFile(popupPath, "utf8");
+    await writeFile(popupPath, script.replace(JSON.stringify(defaultApi), JSON.stringify(api)));
+    manifest.host_permissions = [`${api}/*`];
+  }
+  // A background extension document cannot receive a toolbar gesture in headless
+  // Chromium. Grant capture/injection to the temporary copy only.
+  manifest.host_permissions.push("<all_urls>");
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const extensionId = createHash("sha256").update(Buffer.from(manifest.key, "base64")).digest("hex")
+    .slice(0, 32).replace(/[a-f0-9]/g, (digit) => String.fromCharCode(97 + parseInt(digit, 16)));
+  const photos = new Map(await Promise.all(Object.entries({
+    "/image.png": "dynamic/SV001.png", "/different.png": "partner.png",
+  }).map(async ([path, file]) => [path, await readFile(join(root, "demo", "assets", file))])));
+  const cross = await listen((request, response) => {
+    const image = photos.get(request.url);
+    response.writeHead(image ? 200 : 404, { "Content-Type": "image/png" });
+    response.end(image);
+  });
+  t.after(() => cross.server.close());
+  const image = '<img width="200" height="200" src="/image.png">';
+  const crossImage = `<img width="210" height="210" src="${cross.origin}/image.png">`;
+  const dataUrl = `data:image/png;base64,${photos.get("/image.png").toString("base64")}`;
+  const fixtures = new Map([
+    ["/mail", `<article><h2>Thông báo học phí</h2>${image}</article>`],
+    ["/cross", crossImage],
+    ["/banner", `<div style="width:1050px;height:440px;background:#fff url(${cross.origin}/image.png) 92% 75% / 150px no-repeat"></div>`],
+    ["/small-banner", `<div style="width:910px;height:500px;image-rendering:pixelated;background:#fff url(${cross.origin}/image.png) 96% 92% / 84px no-repeat"></div>`],
+    ["/background", '<div style="width:240px;height:240px;background:url(/image.png) center / contain no-repeat"></div>'],
+    ["/dynamic", `<script>window.addQR = () => document.querySelector('main').insertAdjacentHTML('beforeend', ${JSON.stringify(image)});</script>`],
+    ["/iframe", '<iframe src="/mail" width="500" height="350"></iframe>'],
+    ["/svg", `<svg viewBox="0 0 200 200" width="200" height="200" xmlns="http://www.w3.org/2000/svg"><image href="${dataUrl}" width="200" height="200"/></svg>`],
+    ["/empty", "<p>Không có ảnh.</p>"],
+    ["/multi", `${image}<img src="/different.png" width="200" height="200">`],
+    ["/multi-screen", `${crossImage}<img src="${cross.origin}/different.png" width="210" height="210">`],
+    ["/multi-scale", `<div style="width:910px;height:500px;image-rendering:pixelated;background:#fff url(${cross.origin}/image.png) 96% 92% / 84px no-repeat"><img src="${cross.origin}/different.png" width="210" height="210"></div>`],
+    ["/url", '<img src="/different.png" width="200" height="200">'],
+  ]);
+  for (const mode of ["canvas", "damaged"]) {
+    fixtures.set(`/${mode}`, `<canvas width="240" height="240"></canvas><script>
+      const qr = new Image();
+      qr.onload = () => {
+        const ctx = document.querySelector('canvas').getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(qr, 0, 0, 240, 240);
+        if (${mode === "damaged"}) {
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(85, 85, 155, 155);
+        }
+        document.body.dataset.ready = 'yes';
+      };
+      qr.src = '/image.png';
+    </script>`);
+  }
+  const fixture = await listen((request, response) => {
+    const imageFile = photos.get(request.url);
+    if (imageFile) {
+      response.writeHead(200, { "Content-Type": "image/png" });
+      return response.end(imageFile);
+    }
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.end(`<!doctype html><main>${fixtures.get(request.url) || ""}</main>`);
+  });
+  t.after(() => fixture.server.close());
+  const context = await chromium.launchPersistentContext(join(dir, "profile"), {
+    channel: "chromium", headless: true, viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2,
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+  });
+  t.after(() => context.close());
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  const page = await context.newPage();
+  await popup.evaluate(() => {
+    window.probe = { logs: [], requests: [], captures: 0, rejectCapture: false, offline: false };
+    const originalFetch = window.fetch.bind(window);
+    const capture = chrome.tabs.captureVisibleTab.bind(chrome.tabs);
+    chrome.tabs.captureVisibleTab = (...args) => {
+      window.probe.captures++;
+      return window.probe.rejectCapture ? Promise.reject(new Error("test rejection")) : capture(...args);
+    };
+    const debug = console.debug.bind(console);
+    console.debug = (...args) => {
+      if (args[0] === "[TrustGate]") window.probe.logs.push(args[1]);
+      debug(...args);
+    };
+    window.fetch = (url, options) => {
+      if (String(url).endsWith("/api/scan")) {
+        window.probe.requests.push(JSON.parse(options.body));
+        if (window.probe.offline) return Promise.reject(new TypeError("test offline"));
+      }
+      return originalFetch(url, options);
+    };
+  });
+  assert.equal(await popup.locator(".manual").isHidden(), true);
+  assert.equal(await popup.evaluate(() => window.probe.captures), 0);
+
+  async function open(path) {
+    await page.goto(fixture.origin + path);
+    await page.bringToFront();
+  }
+
+  async function scan({ error = false, captureFailure = false, onStart } = {}) {
+    await popup.evaluate(({ error, captureFailure }) => {
+      Object.assign(window.probe, { logs: [], requests: [], captures: 0, offline: error, rejectCapture: captureFailure });
+      const button = ["#scan", "#rescan", "#retry"].map((id) => document.querySelector(id))
+        .find((node) => !node.closest("section").hidden);
+      button.click();
+    }, { error, captureFailure });
+    if (onStart) await onStart();
+    await popup.locator(error ? "#view-error" : "#view-result").waitFor({ state: "visible" });
+    const probe = await popup.evaluate(() => window.probe);
+    assert.equal(probe.requests.length, 1);
+    assert.equal(probe.requests[0].qr_image_base64, undefined);
+    assert.ok(probe.logs.every((log) => !("raw" in log || "page_text" in log || "url" in log)));
+    return { request: probe.requests[0], captures: probe.captures, logs: probe.logs,
+      text: await popup.locator(error ? "#error-text" : "#result").innerText() };
+  }
+
+  let vietqr;
+  for (const [path, source] of [["/mail", "img"], ["/canvas", "canvas"], ["/svg", "svg"],
+    ["/background", "background"], ["/iframe", "img"], ["/dynamic", "img"]]) {
+    await t.test(`DOM ${path}`, async () => {
+      await open(path);
+      if (path === "/canvas") await page.locator('body[data-ready="yes"]').waitFor();
+      const result = await scan(path === "/dynamic" ? { onStart: async () => {
+        await popup.waitForFunction(() => window.probe.logs.some(({ event }) => event === "DOM_SCAN_STARTED"));
+        await page.evaluate(() => window.addQR());
+      } } : {});
+      vietqr ||= result.request.qr_raw_payload;
+      assert.match(vietqr, /^000201010212/);
+      assert.equal(result.request.qr_raw_payload, vietqr);
+      assert.equal(result.captures, 0);
+      assert.equal(result.logs.find(({ event }) => event === "QR_DECODE_SUCCESS")?.source, source);
+    });
+  }
+
+  await t.test("cross-origin screenshots, small banner QR, and zoom at DPR 2", async () => {
+    await open("/cross");
+    let result = await scan();
+    assert.equal(result.request.qr_raw_payload, vietqr);
+    assert.equal(result.captures, 1);
+    assert.ok(result.logs.some(({ event }) => event === "DOM_IMAGE_ACCESS_FAILED"));
+    await open("/small-banner");
+    result = await scan();
+    assert.equal(result.request.qr_raw_payload, vietqr, JSON.stringify(result.logs));
+    assert.equal(result.captures, 1);
+    await open("/banner");
+    await popup.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      await chrome.tabs.setZoom(tab.id, 1.25);
+    });
+    assert.ok(await page.evaluate(() => devicePixelRatio >= 2));
+    result = await scan();
+    assert.equal(result.request.qr_raw_payload, vietqr);
+    assert.equal(result.captures, 1);
+  });
+
+  await t.test("no QR, rescan of changed content, and backend unavailable", async () => {
+    await open("/empty");
+    const empty = await scan();
+    assert.equal(empty.captures, 1);
+    assert.match(empty.text, /Không thấy mã QR/);
+    assert.equal(await popup.locator(".manual").isVisible(), true);
+    await page.locator("main").evaluate((main, markup) => main.insertAdjacentHTML("beforeend", markup), image);
+    await page.locator("img").waitFor();
+    assert.equal((await scan()).request.qr_raw_payload, vietqr);
+    assert.equal(await popup.locator(".manual").isHidden(), true);
+    assert.match((await scan({ error: true })).text, /127\.0\.0\.1:8000/);
+  });
+
+  await t.test("capture failure stays distinct from missing QR", async () => {
+    await open("/cross");
+    const result = await scan({ captureFailure: true });
+    assert.equal(result.captures, 2);
+    assert.equal(result.request.qr_raw_payload, undefined);
+    assert.match(result.text, /Không chụp được/);
+    assert.doesNotMatch(result.text, /Không thấy mã QR/);
+  });
+
+  await t.test("manual image fallback is one scan and rescan starts fresh", async () => {
+    await open("/empty");
+    await scan();
+    const finished = popup.waitForResponse((response) => response.url() === `${api}/api/scan`);
+    await popup.locator("#qr-file").setInputFiles(join(root, "demo", "assets", "dynamic", "SV001.png"));
+    assert.equal((await (await finished).json()).qr.status, "DECODED");
+    await popup.locator("#view-result").waitFor({ state: "visible" });
+    assert.equal(await popup.locator(".manual").isHidden(), true);
+    const result = await scan();
+    assert.equal(result.request.qr_raw_payload, undefined);
+    assert.equal(result.captures, 1);
+  });
+
+  await t.test("damaged QR is detected but unreadable", async () => {
+    await open("/damaged");
+    await page.locator('body[data-ready="yes"]').waitFor();
+    const result = await scan();
+    assert.equal(result.request.qr_raw_payload, undefined);
+    assert.equal(result.request.qr_scan_status, "UNREADABLE");
+    assert.equal(result.captures, 1);
+  });
+
+  await t.test("distinct QR payloads in DOM and in one screenshot are ambiguous", async () => {
+    for (const path of ["/multi", "/multi-screen", "/multi-scale"]) {
+      await open(path);
+      const result = await scan();
+      assert.equal(result.captures, path === "/multi" ? 0 : 1);
+      assert.equal(result.request.qr_scan_status, "MULTIPLE");
+      assert.equal(result.request.qr_raw_payload, undefined);
+      assert.match(result.text, /nhiều mã QR/);
+    }
+  });
+
+  await t.test("URL QR stays on the original tab and carries over to Web App", async () => {
+    await open("/url");
+    const original = popup.waitForResponse((response) => response.url() === `${api}/api/scan`);
+    const result = await scan();
+    const originalResult = await (await original).json();
+    assert.match(result.request.qr_raw_payload, /^https?:\/\//);
+    assert.equal(page.url(), fixture.origin + "/url");
+    const repeated = [];
+    const recordScan = (request) => {
+      if (request.url() === `${api}/api/scan` && request.method() === "POST") repeated.push(request);
+    };
+    context.on("request", recordScan);
+    const newPage = context.waitForEvent("page");
+    await popup.locator("#details").evaluate((button) => button.click());
+    const web = await newPage;
+    await web.waitForURL(`${api}/`);
+    await web.getByText("Kết quả từ Chrome Extension", { exact: true }).waitFor();
+    assert.deepEqual(JSON.parse(await web.locator("#result .raw pre").textContent()), originalResult);
+    assert.deepEqual(repeated, []);
+    context.off("request", recordScan);
+    await web.close();
+  });
+
+  await t.test("clearing the Web App ignores an outstanding scan result", async () => {
+    const web = await context.newPage();
+    try {
+      await web.goto(api);
+      let releaseRequest;
+      let requestStarted;
+      const holdRequest = new Promise((resolve) => { releaseRequest = resolve; });
+      const started = new Promise((resolve) => { requestStarted = resolve; });
+      await web.route(`${api}/api/scan`, async (route) => {
+        requestStarted();
+        await holdRequest;
+        await route.continue();
+      });
+      await web.locator("#url").fill("https://example.test/tuition");
+      await web.getByRole("button", { name: "Kiểm tra thanh toán", exact: true }).click();
+      await started;
+      const response = web.waitForResponse(`${api}/api/scan`);
+      try {
+        await web.locator("#clear-form").click();
+        assert.equal(await web.getByRole("button", { name: "Kiểm tra thanh toán", exact: true }).isEnabled(), true);
+      } finally {
+        releaseRequest();
+      }
+      await (await response).finished();
+      await web.waitForFunction(() => performance.getEntriesByName(`${location.origin}/api/scan`).length > 0);
+      assert.equal(await web.locator("#result .empty-state").count(), 1);
+      assert.equal(await web.getByRole("button", { name: "Kiểm tra thanh toán", exact: true }).isEnabled(), true);
+    } finally {
+      await web.close();
+    }
+  });
+
+  await t.test("simulation student lookup, VNPAY selection, and QR verification", async () => {
+    await page.goto(simulation);
+    await page.locator('input[name="student_id"], input[id*="student"]').first().fill("SV001");
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    await page.locator('input[value="VNPAY"]').check();
+    await page.getByRole("button", { name: "Thanh toán", exact: true }).click();
+    await page.locator('img[src="/fixtures/SV001.png"]').waitFor();
+    await page.bringToFront();
+    const original = popup.waitForResponse((response) => response.url() === `${api}/api/scan`);
+    const result = await scan();
+    assert.equal(result.request.qr_raw_payload, vietqr);
+    const verification = result.logs.find(({ event }) => event === "VERIFICATION_RESPONSE_RECEIVED");
+    assert.equal(verification?.qrStatus, "DECODED");
+    assert.equal(verification?.qrType, "VIETQR");
+    assert.match(result.text, /Dữ liệu mô phỏng/);
+    const originalResult = await (await original).json();
+    const newPage = context.waitForEvent("page");
+    await popup.locator("#details").evaluate((button) => button.click());
+    const web = await newPage;
+    await web.waitForURL(`${api}/`);
+    assert.deepEqual(JSON.parse(await web.locator("#result .raw pre").textContent()), originalResult);
+    await web.close();
+  });
+});

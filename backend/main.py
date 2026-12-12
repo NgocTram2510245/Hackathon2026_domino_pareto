@@ -22,7 +22,7 @@ from backend.database import get_db
 from backend.knowledge_base import load_universities
 from backend.models import AuditLog, IngestionJob, RecordItem
 from backend.pipeline import build_dashboard_summary, ingest_records, parse_csv_bytes
-from backend.qr_decoder import decode_qr
+from backend.qr_decoder import classify_qr, decode_qr
 from backend.scan_privacy import public_scan_response
 from backend.schemas import (
     DashboardSummaryResponse,
@@ -35,6 +35,7 @@ from backend.schemas import (
     UniversitySummary,
 )
 from backend.verification import verify_payment
+from backend.vietqr_parser import qr_result
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
@@ -109,7 +110,15 @@ def api_scan(
         fixtures = json.loads(MOCK_RESPONSES.read_text(encoding="utf-8"))
         return fixtures[mock]
 
-    qr = decode_qr(payload.qr_image_bytes)
+    if payload.qr_raw_payload is not None:
+        qr = classify_qr(payload.qr_raw_payload)
+    elif payload.qr_scan_status == "UNSUPPORTED":
+        qr = qr_result("UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED_FORMAT")
+    elif payload.qr_scan_status:
+        reason = "SELECT_ONE_QR" if payload.qr_scan_status == "MULTIPLE" else "NO_READABLE_QR"
+        qr = qr_result("UNREADABLE", reason=reason)
+    else:
+        qr = decode_qr(payload.qr_image_bytes)
     if qr["status"] == "INVALID_IMAGE":
         raise HTTPException(status_code=422, detail="QR image could not be processed")
     schools = load_universities()
@@ -126,6 +135,7 @@ def api_scan(
         allow_dynamic=os.getenv("TRUSTGATE_ENABLE_DYNAMIC_QR") == "1",
         decoded_qr=qr,
         read_official_guidance=True,
+        nonpositive_amount=extraction.nonpositive_amount,
     )
     page_status = next(check["status"] for check in result["checks"] if check["code"] == "PAGE_DOMAIN")
     return public_scan_response(ScanResponse.model_validate({

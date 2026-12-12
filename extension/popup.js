@@ -1,12 +1,11 @@
 /* TrustGate AI — popup. Manual scan only: nothing runs until the user clicks "Quét trang này".
- * Flow: read the page (extractor.js) → capture the visible tab and crop the QR →
+ * Flow: read the page → decode QR from DOM or viewport pixels locally →
  * POST /api/scan on the local server → show a compact verdict. All API values are
  * rendered with textContent. */
 "use strict";
 
 const API = "http://127.0.0.1:8000";
 const TIMEOUT_MS = 25000;
-const QUIET_ZONE = 16;           // CSS px kept around the QR when cropping
 const MAX_SIDE = 1600;           // keep uploads well inside the API pixel limit
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const MAX_PIXELS = 8000000;
@@ -21,6 +20,7 @@ const LABELS = [
   [/^UNIVERSITY$/, "Trường được nêu trên trang"],
   [/^PAGE_DOMAIN$/, "Tên miền của trang"],
   [/^PAGE_URL_LOOKALIKE$/, "Tên miền na ná trường"],
+  [/^PAGE_AMOUNT$/, "Số tiền cần đối chiếu"],
   [/^OFFICIAL_TUITION_GUIDANCE$/, "Hướng dẫn học phí chính thức"],
   [/^OFFICIAL_TUITION_POLICY$/, "Chính sách học phí chính thức"],
   [/^PAYMENT_CONTEXT$/, "QR thuộc đúng yêu cầu học phí"],
@@ -54,8 +54,8 @@ function el(tag, props, ...children) {
   return node;
 }
 
-let lastPayload = null;
-let manualQr = null; // { base64, name }
+let lastResult = null;
+let scanning = false;
 
 class ScanError extends Error {
   constructor(title, text) {
@@ -76,24 +76,25 @@ function label(code) {
 function hostOf(url) {
   try { return new URL(url).host; } catch { return url || "—"; }
 }
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ---------- Local API ----------
 async function api(path, options = {}, timeout = TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   let response;
+  let body = null;
   try {
     response = await fetch(API + path, { ...options, signal: controller.signal });
+    try { body = await response.json(); } catch (error) {
+      if (error.name === "AbortError") throw error;
+    }
   } catch (error) {
     if (error.name === "AbortError") throw new ScanError("Máy chủ phản hồi quá lâu", `Không có kết quả sau ${timeout / 1000} giây. Hãy thử lại.`);
     throw new ScanError("Chưa kết nối được máy chủ TrustGate", "Hãy chạy run_demo.bat trên máy này (máy chủ 127.0.0.1:8000) rồi thử lại.");
   } finally {
     clearTimeout(timer);
   }
-  let body = null;
-  try { body = await response.json(); } catch { body = null; }
-  if (response.ok) return body;
+  if (response.ok && body !== null) return body;
   const detail = body && body.detail;
   if (response.status === 422 && typeof detail === "string") {
     throw new ScanError("Không xử lý được ảnh QR", "Hãy chọn ảnh QR rõ nét hơn bằng liên kết bên dưới rồi quét lại.");
@@ -138,22 +139,6 @@ async function drawToPng(bitmap, sx, sy, sw, sh) {
   return blob;
 }
 
-// Crop the QR (plus a quiet zone) out of a visible-tab screenshot.
-async function cropQr(screenshotDataUrl, rect, viewport) {
-  const bitmap = await createImageBitmap(await (await fetch(screenshotDataUrl)).blob());
-  try {
-    const scale = bitmap.width / viewport.width; // device pixels per CSS pixel, zoom included
-    const sx = Math.max(0, Math.floor((rect.x - QUIET_ZONE) * scale));
-    const sy = Math.max(0, Math.floor((rect.y - QUIET_ZONE) * scale));
-    const sw = Math.min(bitmap.width - sx, Math.ceil((rect.width + 2 * QUIET_ZONE) * scale));
-    const sh = Math.min(bitmap.height - sy, Math.ceil((rect.height + 2 * QUIET_ZONE) * scale));
-    if (sw < 32 || sh < 32) return null;
-    return blobToBase64(await drawToPng(bitmap, sx, sy, sw, sh));
-  } finally {
-    bitmap.close();
-  }
-}
-
 async function prepareUpload(file) {
   if (!["image/png", "image/jpeg"].includes(file.type)) throw new Error("Chỉ hỗ trợ ảnh PNG hoặc JPEG.");
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error("Không đọc được ảnh này."); });
@@ -173,60 +158,78 @@ async function prepareUpload(file) {
 // ---------- Scan ----------
 async function readPage(tab) {
   try {
-    const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["extractor.js"] });
-    if (!injection || !injection.result) throw new Error("empty result");
-    return injection.result;
+    const [injection] = await withTimeout(chrome.scripting.executeScript({
+      target: { tabId: tab.id }, files: ["extractor.js"],
+    }), 2500, "PAGE_READ_TIMEOUT");
+    if (!injection?.result || !injection.documentId) throw new Error("empty result");
+    return { page: injection.result, documentId: injection.documentId };
   } catch {
     throw new ScanError("Không đọc được trang này",
       "Trình duyệt không cho tiện ích đọc trang hệ thống (chrome://, Chrome Web Store, PDF…). Hãy mở trang đóng học phí rồi thử lại.");
   }
 }
 
-async function captureQr(tab, page) {
-  if (!page.qr) return null;
-  await sleep(150); // let the page repaint if the extractor scrolled the QR into view
-  const screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
-  return cropQr(screenshot, page.qr, page.viewport);
-}
-
-async function scan() {
+async function scan(manualQr) {
+  if (scanning) return;
+  scanning = true;
+  lastResult = null;
+  $("#details-error").hidden = true;
+  let target;
+  let offerUpload = Boolean(manualQr);
+  $(".manual").hidden = true;
+  $("#manual-note").hidden = true;
   show("scanning");
-  step("Đang đọc nội dung trang…");
+  step("Đang kiểm tra nội dung trang...");
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || !/^https?:\/\//.test(tab.url || "")) {
       throw new ScanError("Không quét được trang này", "Chỉ quét được trang web bắt đầu bằng http:// hoặc https://.");
     }
-    const page = await readPage(tab);
-
-    let qrBase64 = manualQr ? manualQr.base64 : null;
-    let qrNote = manualQr ? `Dùng ảnh QR đã chọn: ${manualQr.name}` : "";
-    if (!qrBase64) {
-      step("Đang chụp vùng mã QR…");
-      try { qrBase64 = await captureQr(tab, page); } catch { qrBase64 = null; }
-      qrNote = qrBase64
-        ? "Đã tự cắt mã QR từ màn hình."
-        : "Không thấy mã QR trên màn hình: chỉ kiểm tra tên miền và nội dung.";
-    }
+    target = watchScanTarget(tab);
+    const { page, documentId } = await readPage(tab);
+    step("Đang tìm mã QR...");
+    const qr = manualQr
+      ? { note: `Đã dùng ảnh QR đã chọn: ${manualQr.name}` }
+      : await acquireQr(tab, documentId, target, step);
+    offerUpload = !qr.raw;
+    await target.check();
 
     const payload = { source: "extension" };
     if (page.url) payload.url = page.url;
     if (page.text) payload.page_text = page.text;
-    if (qrBase64) payload.qr_image_base64 = qrBase64;
+    if (manualQr) payload.qr_image_base64 = manualQr.base64;
+    if (qr.raw) payload.qr_raw_payload = qr.raw;
+    if (qr.status) payload.qr_scan_status = qr.status;
 
-    step("Đang đối chiếu với nguồn đối chứng…");
+    step(qr.raw ? "Đã phát hiện mã QR. Đang xác minh đích thanh toán..."
+      : "Đang xác minh đích thanh toán...");
+    const started = performance.now();
+    scanLog("VERIFICATION_REQUEST_SENT", { qrInput: qr.raw ? "decoded" : manualQr ? "image" : qr.status ?? "none" });
     const data = await api("/api/scan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+    }).catch((error) => {
+      scanLog("VERIFICATION_REQUEST_FAILED", { elapsedMs: Math.round(performance.now() - started) });
+      throw error;
     });
-    lastPayload = payload;
-    renderResult(data, page, qrNote);
+    scanLog("VERIFICATION_RESPONSE_RECEIVED", { status: data.status, qrStatus: data.qr?.status,
+      qrType: data.qr?.type, elapsedMs: Math.round(performance.now() - started) });
+    await target.check();
+    lastResult = data;
+    offerUpload = !qr.raw && (!manualQr || data.qr?.status !== "DECODED");
+    renderResult(data, page, qr.note);
     show("result");
   } catch (error) {
-    $("#error-title").textContent = error.title || "Không quét được";
-    $("#error-text").textContent = error.text || String(error.message || error);
+    const changed = error.message === "SCAN_TARGET_CHANGED";
+    $("#error-title").textContent = changed ? "Trang đã thay đổi trong lúc quét" : error.title || "Không quét được";
+    $("#error-text").textContent = changed ? "Mở lại đúng tab rồi chọn Quét trang này."
+      : error.text || "Hãy thử quét lại trang.";
     show("error");
+  } finally {
+    target?.stop();
+    $(".manual").hidden = !offerUpload;
+    scanning = false;
   }
 }
 
@@ -252,29 +255,69 @@ function renderResult(data, page, qrNote) {
     data.recommendation ? el("p", { class: "advice", text: `Khuyến nghị: ${data.recommendation}` }) : null,
     el("div", { class: "meta" },
       el("span", { text: `Trang: ${hostOf(page.url)}` }),
+      data.data_mode === "demo" ? el("span", { text: "Dữ liệu mô phỏng · chỉ dùng để thử nghiệm" }) : null,
       el("span", { text: qrNote }),
       el("span", { text: `${passed}/${checks.length} kiểm tra khớp · ${data.processing_time_ms ?? "?"} ms` })),
   );
 }
 
 // ---------- Events ----------
-$("#scan").addEventListener("click", scan);
-$("#rescan").addEventListener("click", scan);
-$("#retry").addEventListener("click", scan);
-$("#details").addEventListener("click", () => {
-  if (!lastPayload) return;
-  // The payload travels in the URL fragment, which the browser never sends to a server.
-  chrome.tabs.create({ url: `${API}/#scan=${encodeURIComponent(JSON.stringify(lastPayload))}` });
+$("#scan").addEventListener("click", () => scan());
+$("#rescan").addEventListener("click", () => scan());
+$("#retry").addEventListener("click", () => scan());
+$("#details").addEventListener("click", async (event) => {
+  if (!lastResult) return;
+  const result = lastResult;
+  const button = event.currentTarget;
+  const error = $("#details-error");
+  const url = `${API}/#extension-result`;
+  let tab;
+  let onUpdated;
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    // Keep the popup open until the Web App has received the existing result.
+    tab = await chrome.tabs.create({ url, active: false });
+    await withTimeout(new Promise((resolve, reject) => {
+      onUpdated = (id, change) => {
+        if (id === tab.id && change.status === "complete") resolve();
+      };
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      chrome.tabs.get(tab.id).then((current) => {
+        if (current.status === "complete" && current.url === url) resolve();
+      }, reject);
+    }), 5000, "DETAILS_LOAD_TIMEOUT");
+    const [delivery] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      args: [url, JSON.stringify(result)],
+      func: (expectedUrl, json) => {
+        if (location.href !== expectedUrl) return false;
+        return !document.dispatchEvent(new CustomEvent("trustgate-extension-result", {
+          detail: json, cancelable: true,
+        }));
+      },
+    });
+    if (!delivery?.result) throw new Error("DETAILS_UNAVAILABLE");
+    await chrome.tabs.update(tab.id, { active: true });
+  } catch {
+    error.hidden = false;
+    if (tab) {
+      const current = await chrome.tabs.get(tab.id).catch(() => null);
+      if (current?.url === url || current?.pendingUrl === url) await chrome.tabs.remove(tab.id).catch(() => {});
+    }
+  } finally {
+    if (onUpdated) chrome.tabs.onUpdated.removeListener(onUpdated);
+    button.disabled = false;
+  }
 });
 $("#qr-file").addEventListener("change", async () => {
   const file = $("#qr-file").files && $("#qr-file").files[0];
+  $("#qr-file").value = "";
   const note = $("#manual-note");
   if (!file) return;
   try {
-    manualQr = { base64: await prepareUpload(file), name: file.name };
-    note.textContent = `Sẽ dùng ảnh: ${file.name}`;
-    note.hidden = false;
-    scan();
+    const base64 = await prepareUpload(file);
+    await scan({ base64, name: file.name });
   } catch (error) {
     note.textContent = error.message;
     note.hidden = false;

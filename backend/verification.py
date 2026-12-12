@@ -16,7 +16,8 @@ def verify_payment(domain: dict | BaseModel | None, extracted: dict | BaseModel 
                    qr_image_base64: str | bytes | None, *, same_payment_request: bool,
                    data_mode: str | None = None, today: date | None = None,
                    read_official_guidance: bool = False, allow_identifier_pairing: bool = False,
-                   allow_dynamic: bool = True, decoded_qr: dict | None = None) -> dict:
+                   allow_dynamic: bool = True, decoded_qr: dict | None = None,
+                   nonpositive_amount: bool = False) -> dict:
     """Return JSON-ready verification fields. Keyword arguments belong to the server."""
     if isinstance(extracted, BaseModel):
         extracted = extracted.model_dump(mode="json")
@@ -57,6 +58,6 @@ def verify_payment(domain: dict | BaseModel | None, extracted: dict | BaseModel 
         guidance = inspect_official_guidance(school, today or date.today())
     verdict = verify_consistency(domain, extracted, qr, school, today=today,
                                  same_payment_request=same_payment_request, page_registry=schools,
-                                 official_guidance=guidance)
+                                 official_guidance=guidance, nonpositive_amount=nonpositive_amount)
     return dict(data_mode=mode, university=school.name if school else None,
                 domain=domain, extracted=extracted, qr=qr, **verdict)

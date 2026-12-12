@@ -32,6 +32,11 @@ class ScanRequest(BaseModel):
         max_length=MAX_QR_BASE64_LENGTH,
         description="Raw base64 or a PNG/JPEG data URI. Maximum 3 MiB and 8 million pixels.",
     )
+    qr_raw_payload: str | None = Field(
+        default=None, min_length=1, max_length=7089,
+        description="Exact text decoded by the client from one QR symbol.",
+    )
+    qr_scan_status: Literal["MULTIPLE", "UNREADABLE", "UNSUPPORTED"] | None = None
     _qr_image_bytes: bytes | None = PrivateAttr(default=None)
 
     @field_validator("url", "page_text", "qr_image_base64", mode="before")
@@ -94,8 +99,11 @@ class ScanRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_scan_input(self) -> ScanRequest:
-        if not any((self.url, self.page_text, self.qr_image_base64)):
+        if not any((self.url, self.page_text, self.qr_image_base64, self.qr_raw_payload, self.qr_scan_status)):
+            # Preserve the legacy validation response for callers with an empty request.
             raise ValueError("Provide at least one of url, page_text or qr_image_base64")
+        if sum(value is not None for value in (self.qr_image_base64, self.qr_raw_payload, self.qr_scan_status)) > 1:
+            raise ValueError("Provide only one of qr_image_base64, qr_raw_payload or qr_scan_status")
         if self.qr_image_base64 is not None:
             self._qr_image_bytes = self.decode_qr_image(self.qr_image_base64)
         return self

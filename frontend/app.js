@@ -22,6 +22,7 @@
   const CHECK_STATUS = { PASS: "Khớp", MISMATCH: "Mâu thuẫn", UNKNOWN: "Chưa đủ dữ liệu", NONE: "Không áp dụng" };
   const CHECK_ICON = { PASS: "✓", MISMATCH: "×", UNKNOWN: "?" };
   const CHECK_LABELS = [
+    [/^PAGE_AMOUNT$/, "Số tiền cần đối chiếu"],
     [/^UNIVERSITY$/, "Trường được nêu trên trang"],
     [/^PAGE_DOMAIN$/, "Tên miền của trang"],
     [/^PAGE_URL_LOOKALIKE$/, "Tên miền na ná trường"],
@@ -64,7 +65,8 @@
     UNSUPPORTED: "Mã QR không được hỗ trợ",
     NOT_PROVIDED: "Chưa có ảnh QR",
   };
-  const FIELD_LABELS = { url: "Đường dẫn", page_text: "Nội dung", qr_image_base64: "Ảnh QR", source: "Nguồn" };
+  const FIELD_LABELS = { url: "Đường dẫn", page_text: "Nội dung", qr_image_base64: "Ảnh QR",
+    qr_raw_payload: "Dữ liệu QR", qr_scan_status: "Trạng thái quét QR", source: "Nguồn" };
 
   // ---------- Demo scenarios (same content as the pages under /demo) ----------
   const port = location.protocol !== "file:" && location.port ? `:${location.port}` : "";
@@ -117,7 +119,6 @@
   const resultBox = $("#result");
   const submitButton = $("#scan-submit");
   let qrImage = null; // { base64, objectUrl, name, width, height, bytes, resized }
-  let requestSource = "web";
   let inFlight = null;
 
   // ---------- Formatting ----------
@@ -295,6 +296,8 @@
         resized: prepared.resized,
       };
       $("#qr-image").src = qrImage.objectUrl;
+      $("#qr-image").hidden = false;
+      $("#qr-remove").textContent = "Bỏ ảnh";
       $("#qr-name").textContent = qrImage.name;
       $("#qr-meta").textContent = `${qrImage.width}×${qrImage.height}px · ${formatBytes(qrImage.bytes)}${qrImage.resized ? " · đã thu nhỏ cho vừa giới hạn" : ""}`;
       $("#qr-preview").hidden = false;
@@ -352,7 +355,6 @@
       clearQrImage();
       showQrError("Không tải được ảnh QR demo (máy chủ chưa chạy?).");
     }
-    requestSource = "web";
     runScan();
   }
   document.querySelectorAll(".chip[data-case]").forEach((chip) => {
@@ -362,7 +364,7 @@
 
   // ---------- Scan ----------
   function buildPayload() {
-    const payload = { source: requestSource };
+    const payload = { source: "web" };
     const url = urlInput.value.trim();
     const text = textInput.value.trim();
     if (url) payload.url = url;
@@ -389,7 +391,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (inFlight === token) renderResult(data, payload);
+      if (inFlight === token) renderResult(data);
     } catch (error) {
       if (inFlight === token) renderError(describeError(error));
     } finally {
@@ -403,7 +405,6 @@
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    requestSource = requestSource === "extension" ? "extension" : "web";
     runScan();
   });
   $("#clear-form").addEventListener("click", () => {
@@ -412,11 +413,12 @@
     showQrError("");
     validateUrl();
     updateCounter();
-    requestSource = "web";
+    inFlight = null;
+    submitButton.disabled = false;
+    submitButton.textContent = "Kiểm tra thanh toán";
     document.querySelectorAll(".chip[data-case]").forEach((chip) => chip.setAttribute("aria-pressed", "false"));
     renderEmpty();
   });
-  [urlInput, textInput, fileInput].forEach((input) => input.addEventListener("input", () => { requestSource = "web"; }));
 
   function describeError(error) {
     if (error.kind === "offline") {
@@ -469,12 +471,12 @@
     if (title.startsWith("Không kết nối")) checkHealth();
   }
 
-  function renderResult(data, payload) {
+  function renderResult(data, fromExtension = false) {
     const verdict = VERDICT[data.status] || VERDICT.YELLOW;
     const checks = Array.isArray(data.checks) ? data.checks : [];
     const evidence = Array.isArray(data.evidence) ? data.evidence : [];
     resultBox.replaceChildren(
-      renderVerdict(data, verdict, payload),
+      renderVerdict(data, verdict, fromExtension),
       renderLayers(data, checks),
       renderComparison(data, checks, evidence),
       renderChecks(checks),
@@ -486,14 +488,14 @@
     resultBox.firstElementChild.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
-  function renderVerdict(data, verdict, payload) {
+  function renderVerdict(data, verdict, fromExtension) {
     const tags = [];
     if (data.university) tags.push(el("span", { class: "tag" }, "Trường: ", el("b", { text: data.university })));
     tags.push(el("span", { class: "tag" }, "Dữ liệu: ", el("b", { text: data.data_mode === "demo" ? "demo (mô phỏng)" : "chính thức" })));
     const extraction = { llm: "AI Gemini", fallback: "quy tắc dự phòng" }[data.extraction_source] || "không có nội dung";
     tags.push(el("span", { class: "tag" }, "Trích xuất: ", el("b", { text: extraction })));
     if (typeof data.processing_time_ms === "number") tags.push(el("span", { class: "tag" }, "Thời gian: ", el("b", { text: `${data.processing_time_ms} ms` })));
-    if (payload.source === "extension") tags.push(el("span", { class: "tag" }, el("b", { text: "Gửi từ Chrome Extension" })));
+    if (fromExtension) tags.push(el("span", { class: "tag" }, el("b", { text: "Kết quả từ Chrome Extension" })));
     return el("div", { class: `card verdict verdict-${data.status}` },
       el("div", { class: "verdict-head" },
         el("div", { class: "verdict-icon", "aria-hidden": "true", text: verdict.icon }),
@@ -716,28 +718,20 @@
       })) : el("p", { class: "hint", text: "Không có bằng chứng nào được trả về." }));
   }
 
-  // ---------- Hand-off from the Chrome Extension (#scan=<json>, never sent to the server) ----------
-  async function readHandoff() {
-    if (!location.hash.startsWith("#scan=")) return;
-    let payload = null;
-    try { payload = JSON.parse(decodeURIComponent(location.hash.slice(6))); } catch { payload = null; }
+  // The extension delivers the existing API response into the new Web App tab.
+  if (location.hash === "#extension-result") {
+    document.addEventListener("trustgate-extension-result", (event) => {
+      const result = JSON.parse(event.detail);
+      if (!result || !Object.hasOwn(VERDICT, result.status) || !Array.isArray(result.checks)) return;
+      renderResult(result, true);
+      history.replaceState(null, "", location.pathname + location.search);
+      event.preventDefault();
+    }, { once: true });
+  } else if (location.hash.startsWith("#scan=")) {
     history.replaceState(null, "", location.pathname + location.search);
-    if (!payload || typeof payload !== "object") return;
-    urlInput.value = typeof payload.url === "string" ? payload.url : "";
-    textInput.value = typeof payload.page_text === "string" ? payload.page_text.slice(0, MAX_TEXT) : "";
-    validateUrl();
-    updateCounter();
-    if (typeof payload.qr_image_base64 === "string" && payload.qr_image_base64) {
-      try {
-        const blob = await (await fetch(`data:image/png;base64,${payload.qr_image_base64}`)).blob();
-        await setQrImage(new Blob([blob], { type: "image/png" }), "qr-tu-extension.png");
-      } catch { showQrError("Không đọc được ảnh QR từ extension."); }
-    }
-    requestSource = payload.source === "extension" ? "extension" : "web";
-    runScan();
+    renderError({ title: "Liên kết chi tiết đã cũ", lines: ["Tải lại tiện ích TrustGate và mở chi tiết từ kết quả mới."] });
   }
 
   updateCounter();
   checkHealth();
-  readHandoff();
 })();

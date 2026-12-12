@@ -15,13 +15,13 @@
   <section id="view-ready" class="view">
     <p class="intro">Kiểm tra trang đang mở: <b>tên miền</b>, <b>nội dung yêu cầu</b> và <b>mã QR</b> so với nguồn đối chứng.</p>
     <button id="scan" class="btn btn-primary" type="button">Quét trang này</button>
-    <p class="privacy">Chỉ gửi địa chỉ trang, nội dung chính và ảnh mã QR tới máy chủ TrustGate trên máy này (127.0.0.1). Không đọc mật khẩu, OTP, cookie hay dữ liệu biểu mẫu.</p>
+    <p class="privacy">TrustGate gửi địa chỉ trang, nội dung chính và dữ liệu QR tới máy chủ cục bộ (127.0.0.1). Ảnh chụp màn hình được xử lý trong tiện ích. Ảnh bạn tự chọn được gửi để giải mã.</p>
   </section>
 
   <section id="view-scanning" class="view" hidden>
     <div class="loading" role="status">
       <div class="spinner" aria-hidden="true"></div>
-      <span id="scan-step">Đang đọc nội dung trang…</span>
+      <span id="scan-step">Đang kiểm tra nội dung trang...</span>
     </div>
   </section>
 
@@ -31,6 +31,7 @@
       <button id="details" class="btn btn-primary" type="button">Xem chi tiết trên Web App</button>
       <button id="rescan" class="btn btn-ghost" type="button">Quét lại</button>
     </div>
+    <p id="details-error" role="alert" hidden>Chưa mở được chi tiết. Hãy kiểm tra máy chủ rồi thử lại.</p>
   </section>
 
   <section id="view-error" class="view" hidden>
@@ -41,12 +42,13 @@
     <button id="retry" class="btn btn-primary" type="button">Thử lại</button>
   </section>
 
-  <footer class="manual">
+  <footer class="manual" hidden>
     <label class="manual-label" for="qr-file">Mã QR không tự nhận ra? <span class="link">Chọn ảnh QR</span></label>
     <input id="qr-file" type="file" accept="image/png,image/jpeg" hidden>
     <span id="manual-note" class="manual-note" hidden></span>
   </footer>
 
+  <script src="qr-acquisition.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

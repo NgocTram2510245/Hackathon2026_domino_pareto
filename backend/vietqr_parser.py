@@ -40,6 +40,10 @@ def parse_vietqr(payload: str) -> dict:
             raise ValueError("INVALID_CRC")
         if next(iter(fields)) != "00" or fields["00"] != "01":
             raise ValueError("UNSUPPORTED_VERSION")
+        if ({"52", "53", "58", "59", "60"} <= fields.keys()
+                and any("02" <= tag <= "51" for tag in fields)
+                and not fields.get("38", "").startswith("0010A000000727")):
+            return qr_result("UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED_EMVCO", crc_valid=True)
         if fields["01"] not in {"11", "12"}:
             raise ValueError("UNSUPPORTED_INITIATION")
         if fields["53"] != "704" or fields["58"] != "VN":
