@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { formatAmount, paymentFee, students, university } from "./students.js";
+import { formatAmount, formatFee, paymentFee, qrImagePath, students, university } from "./students.js";
 import "./styles.css";
 
 const paymentMethods = ["ACB", "VNPAY", "BIDV", "AGRIBANK"];
@@ -202,7 +202,7 @@ function StudentPayment({ student }) {
         </div>
         <div className="payment-fee-information" aria-live="polite">
           <p>Phí giao dịch:</p>
-          <p>- Phí thanh toán mô phỏng: {formatAmount(paymentFee)}</p>
+          <p>- Phí thanh toán mô phỏng: {formatFee(paymentFee)}</p>
           {method && method !== "VNPAY" && <p>Chọn VNPAY mô phỏng để tiếp tục.</p>}
         </div>
         <p className="payment-instruction">Chọn VNPAY, sau đó nhấn “Thanh toán” để xem mã QR thử nghiệm.</p>
@@ -229,9 +229,9 @@ function StudentPayment({ student }) {
 
 function QrPayment({ student }) {
   const invoiceRows = [
-    ["Số tiền", student.amount],
-    ["Phí giao dịch", paymentFee],
-    ["Tổng tiền", student.amount + paymentFee],
+    ["Số tiền", formatAmount(student.amount)],
+    ["Phí giao dịch", formatFee(paymentFee)],
+    ["Tổng tiền", formatAmount(student.amount + paymentFee)],
   ];
 
   return <div className="qr-payment-page">
@@ -244,10 +244,11 @@ function QrPayment({ student }) {
         <div className="qr-payment-content">
           <section className="qr-payment-left" aria-labelledby="qr-heading">
             <h1 className="qr-section-heading" id="qr-heading">Ứng dụng mobile<br />quét mã</h1>
+            <p className="qr-instruction">Thanh toán học phí bằng mã VietQR: quét mã bên dưới bằng ứng dụng ngân hàng.</p>
             <div className="payment-identity">PAYMENT <span>QR DEMO</span></div>
             <figure className="qr-figure">
               <div className="qr-frame">
-                <img src={"/fixtures/" + student.id + ".png"} alt="Mã QR thanh toán kiểm thử" />
+                <img src={qrImagePath(student.id)} alt="Mã QR thanh toán kiểm thử" />
               </div>
               <figcaption className="qr-caption">Scan to Pay</figcaption>
             </figure>
@@ -255,7 +256,7 @@ function QrPayment({ student }) {
             <h2 className="invoice-heading">Thanh toán hóa đơn</h2>
             <dl className="invoice-details">
               {invoiceRows.map(([label, value], index) => <div className={"invoice-row" + (index === 2 ? " invoice-total" : "")} key={label}>
-                <dt>{label}</dt><dd>{formatAmount(value)}</dd>
+                <dt>{label}</dt><dd>{value}</dd>
               </div>)}
             </dl>
             <div className="invoice-context">

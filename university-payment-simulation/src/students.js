@@ -14,3 +14,20 @@ export function formatAmount(amount) {
   return currency.format(amount) + " VNĐ";
 }
 
+// A zero fee is written as text: a second amount such as "0 VNĐ" would make the
+// tuition amount on the page ambiguous for TrustGate.
+export function formatFee(fee) {
+  return fee > 0 ? formatAmount(fee) : "Miễn phí";
+}
+
+// The same portal runs on two local hostnames. The registered one
+// (demo-ute.localhost) shows the school's QR. The look-alike one plays the scam
+// copy: same page, same amount and invoice, but its QR pays another synthetic
+// account. Any other host (e.g. 127.0.0.1) shows the school's QR.
+export const lookalikeHost = "demo-ute-hocphi.localhost";
+
+export function qrImagePath(studentId, hostname = window.location.hostname) {
+  const folder = hostname === lookalikeHost ? "/fixtures/lookalike/" : "/fixtures/";
+  return folder + studentId + ".png";
+}
+
