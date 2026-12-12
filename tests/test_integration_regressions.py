@@ -191,7 +191,9 @@ def test_provider_receives_only_public_payment_phrases(client, monkeypatch, capl
     monkeypatch.setattr(llm_provider.httpx, "post", provider)
     response = client.post("/api/scan", json={"source": "web", "page_text": text})
     assert response.status_code == 200
-    assert payloads == ["đóng học phí\nVietQR"]
+    assert len(payloads) == 1
+    assert "đóng học phí" in payloads[0] and "VietQR" in payloads[0]
+    assert not any(value in payloads[0] for value in raw_values)
     assert not any(value in caplog.text for value in raw_values)
     result = response.json()
     assert result["extracted"]["student_id"] == REDACTED
