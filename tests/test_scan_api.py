@@ -43,7 +43,9 @@ def test_trustgate_endpoints_and_openapi():
     assert client.get("/docs").status_code == 200
     paths = client.get("/openapi.json").json()["paths"]
     assert "/api/scan" in paths
-    assert "/health" in paths
+    assert "/api/health" in paths
+    assert "/health" not in paths
+    assert client.get("/health").status_code == 200
 
 
 def test_scan_starts_without_initializing_the_starter_database(monkeypatch):

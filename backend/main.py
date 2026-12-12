@@ -166,7 +166,7 @@ def serialize_item(item: RecordItem) -> RecordItemResponse:
     )
 
 
-@app.get("/health")
+@app.get("/health", include_in_schema=False)
 def health():
     return {"status": "ok", "service": "hackathon-data-centric-backend"}
 
