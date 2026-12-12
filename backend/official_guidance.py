@@ -127,5 +127,12 @@ def inspect_official_guidance(school: University, today: date) -> OfficialGuidan
                 payment_url = next((token for token in links if token in payment_urls), None)
                 if payment_url:
                     return OfficialGuidance(source, paragraph, retrieved_at, payment_url=payment_url)
+            if source.source_url in payment_urls:
+                # A registered partner portal may describe itself without restating its own URL.
+                quote = next((p for p in paragraphs if "học phí" in p.casefold()
+                              and "thanh toán" in p.casefold()
+                              and re.search(rf"\b{re.escape(school.id)}\b", p, re.I)), None)
+                if quote:
+                    return OfficialGuidance(source, quote, retrieved_at, payment_url=source.source_url)
 
     return OfficialGuidance()

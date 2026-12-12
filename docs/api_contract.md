@@ -44,6 +44,10 @@ return ScanResponse.model_validate(result)
 
 `ScanResponse` trả `status`, `summary`, `recommendation`, `university`, `data_mode`, `domain`, `extracted`, `qr`, `checks`, `evidence`, `extraction_source` và `processing_time_ms`. Giữ các trường nullable của QR khi serialize, gồm `reason`, `url`, `account`, `bank_bin`, `amount` và `crc_valid`. Ghi nguồn trích xuất thực tế; với request chỉ có URL, nguồn trích xuất có thể là `null`.
 
+Trong chế độ `official`, backend đối chiếu tên trường trích xuất với alias trong registry. Khi xác định được trường, server đọc URL tài liệu học phí HTTPS đã cấu hình sẵn, hỗ trợ HTML và PDF có lớp văn bản. URL người dùng nhập tiếp tục được phân tích cục bộ. Server đọc trực tiếp nguồn đã đăng ký và dừng khi nguồn chuyển hướng. Kết quả có `OFFICIAL_TUITION_GUIDANCE` và bằng chứng `OFFICIAL_DOCUMENT` kèm `source_url`, `quote`, `retrieved_at` nếu lấy được nội dung đối chứng. Nguồn tạm thời không truy cập được hoặc thiếu đoạn đối chứng trả `UNKNOWN`.
+
+`OFFICIAL_TUITION_POLICY=MISMATCH` cần hai căn cứ cho cùng hàng kiểm tra. Văn bản người dùng gửi phải có chỉ dẫn chuyển khoản trực tiếp ngoài cổng, và tài liệu phù hợp trong registry phải xác nhận chính sách áp dụng. Khi đủ căn cứ, quy tắc này có thể trả `RED` với request văn bản mà chưa có QR. Với HCMUTE, server có thể đọc phần giới thiệu tại cổng đối tác do trường công bố khi các tài liệu của trường không truy cập được. Tài liệu xác nhận địa chỉ cổng chỉ hỗ trợ kiểm tra địa chỉ. Số tiền, tài khoản và kỳ hạn tiếp tục cần bằng chứng phù hợp với từng khoản.
+
 - **RED** khi có mâu thuẫn có căn cứ. Ví dụ `QR_ACCOUNT_MISMATCH` phải dẫn tới quote tài khoản trên trang và tài khoản khác trong QR của cùng khoản thu.
 - **YELLOW** khi thiếu căn cứ cho kết luận thanh toán và chưa phát hiện mâu thuẫn độc lập. Chỉ có URL đúng hoặc chuyển khoản thủ công thiếu QR thuộc nhóm này. Với QR tĩnh, chỉ yêu cầu đối chiếu số tiền khi một bên có công bố hoặc nghiệp vụ đặt `amount_required=True`.
 - **GREEN** khi các kiểm tra bắt buộc của phương thức đều đạt và các dữ kiện đưa vào đối chiếu đều khớp. Với VietQR, cần xác minh cả đích nhận tiền; với QR URL, cần xác minh kênh học phí đúng phạm vi.

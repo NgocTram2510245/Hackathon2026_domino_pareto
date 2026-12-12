@@ -74,7 +74,9 @@ def test_unconfirmed_live_policy_abstains(scan_client, monkeypatch, failure):
             return httpx.Response(302, headers={"location": "https://elsewhere.example.test/fake"})
         if failure == "unavailable":
             return httpx.Response(503)
-        return httpx.Response(200, headers={"content-type": "text/html"}, text="<p>Xem hướng dẫn học phí mới.</p>")
+        return httpx.Response(200, headers={"content-type": "text/html"},
+                              text="<p>Xem hướng dẫn học phí mới.</p>"
+                                   "<script>Không thanh toán học phí chuyển khoản qua ngân hàng.</script>")
 
     serve_documents(monkeypatch, respond)
     body = scan_client.post("/api/scan", json={"source": "web", "page_text": DIRECT_TRANSFER}).json()
@@ -137,3 +139,20 @@ def test_hcmute_pdf_link_confirms_portal(scan_client, monkeypatch):
     assert guidance["status"] == "PASS"
     assert document["source"] == "OFFICIAL_DOCUMENT"
     assert document["value"] == portal and portal in document["quote"]
+
+
+def test_hcmute_can_read_the_registered_partner_portal(scan_client, monkeypatch):
+    portal = "https://e-bills.vn/pay/hcmute"
+
+    def respond(request):
+        if str(request.url) == portal:
+            return httpx.Response(200, headers={"content-type": "text/html; charset=utf-8"},
+                                  text="<p>HCMUTE dùng cổng thanh toán học phí trực tuyến.</p>")
+        return httpx.Response(503)
+
+    serve_documents(monkeypatch, respond)
+    body = scan_client.post("/api/scan", json={"source": "web", "url": portal}).json()
+    document = next(record for record in body["evidence"] if record["source"] == "OFFICIAL_DOCUMENT")
+    assert body["status"] == "YELLOW"
+    assert document["registry_id"] == "FPO-PORTAL-LIVE"
+    assert document["value"] == portal
