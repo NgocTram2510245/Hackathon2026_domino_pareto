@@ -1,0 +1,18 @@
+[
+  {
+    "id": "DEMO001",
+    "name": "Nguyễn Văn A",
+    "faculty": "Công nghệ thông tin",
+    "academicYear": "2026–2027",
+    "semester": 1,
+    "charges": [{ "id": "tuition", "name": "Học phí học kỳ 1", "amount": 12500000 }]
+  },
+  {
+    "id": "DEMO002",
+    "name": "Trần Văn B",
+    "faculty": "Điện – Điện tử",
+    "academicYear": "2026–2027",
+    "semester": 1,
+    "charges": [{ "id": "tuition", "name": "Học phí học kỳ 1", "amount": 10800000 }]
+  }
+]
