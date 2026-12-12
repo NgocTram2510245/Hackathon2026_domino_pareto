@@ -82,22 +82,27 @@ function UniversityLayout() {
     </header>
     <Outlet />
     <footer className="university-footer" id="lien-he">
-      <div className="footer-container">
-        <section>
-          <h2>Về trường</h2>
-          <dl className="footer-contact">
-            <div><dt>Địa chỉ</dt><dd>Khuôn viên mô phỏng</dd></div>
-            <div><dt>Điện thoại</dt><dd>—</dd></div>
-            <div><dt>Fax</dt><dd>—</dd></div>
-            <div><dt>Email</dt><dd>—</dd></div>
-          </dl>
-        </section>
-        <section>
-          <h2>Hỗ trợ</h2>
-          <div className="footer-links"><PortalLinks /></div>
-          <h2 className="footer-connect">Kết nối</h2>
-          <ContactMarks />
-        </section>
+      <div className="footer-main">
+        <div className="footer-container">
+          <section>
+            <h2>Về {university}</h2>
+            <dl className="footer-contact">
+              <div><dt>Địa chỉ</dt><dd>Khuôn viên trường mô phỏng</dd></div>
+              <div><dt>Điện thoại</dt><dd>0000 000 000</dd></div>
+              <div><dt>Fax</dt><dd>0000 000 001</dd></div>
+              <div><dt>E-mail</dt><dd>phong.khtc@example.invalid</dd></div>
+            </dl>
+          </section>
+          <section>
+            <h2>Hỗ trợ</h2>
+            <div className="footer-links"><PortalLinks /></div>
+            <h2 className="footer-connect">Kết nối</h2>
+            <div className="footer-icons" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="5" width="20" height="14"/><path d="m3 6 9 7 9-7"/></svg>
+            </div>
+          </section>
+        </div>
       </div>
       <div className="footer-strip"><div>{university} · Cổng thanh toán mô phỏng</div></div>
     </footer>

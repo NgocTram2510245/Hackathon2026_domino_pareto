@@ -5,7 +5,7 @@
   --white: #FFFFFF;
   --input-background: #FFFFFF;
   --input-text: #333333;
-  --hero-overlay: rgba(0, 0, 0, 0.66);
+  --hero-overlay: rgba(0, 0, 0, 0.62);
   --panel-background: rgba(8, 14, 19, 0.62);
   --hero-heading: #F2F2F2;
   --hero-text: #e3e4e6;
@@ -74,7 +74,7 @@ a { color: inherit; }
 .payment-hero {
   position: relative;
   min-height: var(--hero-height);
-  background: linear-gradient(135deg, #0b4a7a 0%, #1c6ca1 52%, #486b84 100%);
+  background: #66737D url("../images/1797075639212_3115478313706680717_g6194034574229915204_f738f31a3e8dee01799a1e523e895647.jpg") center 32% / cover no-repeat;
 }
 
 .payment-hero::before {
@@ -196,17 +196,19 @@ a { color: inherit; }
   line-height: 1;
 }
 
-.university-footer {
+#root:has(> .university-footer) { min-height: 100vh; display: flex; flex-direction: column; }
+#root > .payment-hero { flex: 1; }
+.footer-main {
   position: relative;
-  min-height: 190px;
-  background: linear-gradient(90deg, #0868aa 0%, #3485bd 28%, #c3dded 58%, #e2eef6 75%, #4690c4);
+  background: linear-gradient(90deg, #0769ad, #79afd1 33%, #dcecf5 78%, #65a7ce);
 }
-.university-footer::before {
+.footer-main::before {
   content: "";
   position: absolute;
-  inset: 0 5% 0 62%;
-  background: radial-gradient(circle at 70% 50%, rgba(255, 255, 255, 0.25), transparent 68%);
-  mask-image: linear-gradient(90deg, transparent, black 23% 78%, transparent);
+  inset: 0 0 0 auto;
+  width: min(36%, 350px);
+  background: url("../images/1797075687939_3115478313706680717_g6194034574229915204_03f635ac48323ee45bbf4e3a56a6e8e3.jpg") right bottom / contain no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 24%);
   pointer-events: none;
 }
 .university-footer .footer-container { position: relative; }
@@ -222,6 +224,8 @@ a { color: inherit; }
 .footer-links { display: grid; justify-items: start; }
 .footer-links a { text-decoration: none; }
 .footer-container .footer-connect { margin-top: 10px; }
+.footer-icons { display: flex; gap: 5px; }
+.footer-icons svg { width: 32px; height: 24px; padding: 3px; color: #123e5c; background: #deedf5; }
 .footer-strip { position: relative; padding: 8px 0; background: var(--primary-blue); color: white; font-size: 11px; }
 .footer-strip > div { width: min(var(--content-width), 100% - 32px); margin-inline: auto; }
 
@@ -351,15 +355,18 @@ a { color: inherit; }
 .qr-payment-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding: 16px; border-top: 1px solid #DDD; color: #666; font-size: 11px; }
 
 @media (max-width: 760px) {
-  .university-footer::before { inset-inline-start: 76%; opacity: .55; }
   .student-payment-container { width: calc(100% - 32px); grid-template-columns: 1fr; padding-top: 32px; }
   .payment-panel { min-height: 0; }
   .hero-content { grid-template-columns: 1fr; }
   .hero-container { min-height: 585px; padding-top: 32px; }
-  .footer-container { grid-template-columns: 1fr 1fr; }
+  .footer-container { grid-template-columns: minmax(0, 1.5fr) 1fr; margin-left: 16px; width: 62%; }
 }
 
 @media (max-width: 580px) {
+  .footer-main { padding-bottom: 105px; background: linear-gradient(90deg, #82b7d7, #dcecf5 78%, #65a7ce); }
+  .footer-main::before { height: 105px; top: auto; width: 195px; }
+  .footer-container { width: calc(100% - 32px); padding-bottom: 0; gap: 12px; }
+  .footer-contact div { flex-wrap: wrap; column-gap: 5px; row-gap: 0; }
   .navigation-links { gap: 10px; }
   .university-identity, .portal-title { font-size: 14px; }
   .university-identity svg { flex-basis: 34px; height: 34px; }
