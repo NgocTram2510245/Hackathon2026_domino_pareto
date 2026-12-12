@@ -265,7 +265,11 @@ function QrPayment({ student }) {
               </div>)}
             </dl>
             <div className="invoice-context">
-              <p>{university} · Học phí · VNPAY mô phỏng (VietQR)</p>
+              <p>
+                {university} yêu cầu đóng học phí {formatAmount(student.amount)} bằng VietQR.
+                <br />Học kỳ I · Năm học 2026–2027
+                <br />Đối tượng: Sinh viên đại học chính quy
+              </p>
               <p>Hóa đơn {student.invoice} · MSSV {student.id}</p>
               <p>{student.name} · Khoa {student.faculty}</p>
             </div>

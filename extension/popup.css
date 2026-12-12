@@ -63,3 +63,28 @@ body { width: 380px; margin: 0; font: 14px/1.5 "Segoe UI", system-ui, -apple-sys
 .manual-label { cursor: pointer; }
 .link { color: var(--brand); text-decoration: underline; }
 .manual-note { display: block; margin-top: 4px; color: var(--ink-2); }
+
+.official-payment {
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 12px;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.official-payment h3 { margin: 0 0 8px; }
+.official-payment dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.official-payment dd { margin: 0; font-weight: 650; }
+.official-payment details { margin-block: 8px; }
+.official-payment summary { cursor: pointer; }
+.official-payment blockquote { margin: 8px 0; padding-inline-start: 8px; border-inline-start: 2px solid currentColor; }
+.official-payment .official-payment-expired,
+.official-payment-expired-text {
+  color: #b91c1c;
+  background: #fef2f2;
+  font-weight: 700;
+}
+.official-payment .official-payment-expired {
+  border-inline-start: 3px solid currentColor;
+  border-radius: 4px;
+  padding: 6px 8px;
+}

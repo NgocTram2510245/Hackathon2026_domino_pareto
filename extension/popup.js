@@ -23,6 +23,7 @@ const LABELS = [
   [/^PAGE_AMOUNT$/, "Số tiền cần đối chiếu"],
   [/^OFFICIAL_TUITION_GUIDANCE$/, "Hướng dẫn học phí chính thức"],
   [/^OFFICIAL_TUITION_POLICY$/, "Chính sách học phí chính thức"],
+  [/^NOTICE_OUTDATED$/, "Hạn nộp học phí"],
   [/^PAYMENT_CONTEXT$/, "QR thuộc đúng yêu cầu học phí"],
   [/^PAYMENT_METHOD$/, "Phương thức thanh toán"],
   [/^QR_READ$/, "Đọc mã QR"],
@@ -233,6 +234,17 @@ async function scan(manualQr) {
   }
 }
 
+function scanMessage(text) {
+  const warning = "Hạn nộp công bố đã qua.";
+  const start = text.indexOf(warning);
+  if (start < 0) return text;
+  return [
+    text.slice(0, start),
+    el("strong", { class: "official-payment-expired-text", text: warning }),
+    text.slice(start + warning.length),
+  ];
+}
+
 function renderResult(data, page, qrNote) {
   const verdict = VERDICT[data.status] || VERDICT.YELLOW;
   const checks = Array.isArray(data.checks) ? data.checks : [];
@@ -247,11 +259,12 @@ function renderResult(data, page, qrNote) {
     el("div", { class: `verdict verdict-${data.status}` },
       el("div", { class: "verdict-status", text: verdict.status }),
       el("div", { class: "verdict-title", text: verdict.title }),
-      data.summary ? el("p", { class: "verdict-summary", text: data.summary }) : null),
+      data.summary ? el("p", { class: "verdict-summary" }, scanMessage(data.summary)) : null),
+    globalThis.renderOfficialPayment?.(el, data.obligation_verification),
     shown.length ? el("ul", { class: "issues" }, shown.map((check) =>
       el("li", { class: `issue issue-${check.status}` },
         el("span", { class: "issue-icon", "aria-hidden": "true", text: ICON[check.status] || "•" }),
-        el("div", {}, el("b", { text: label(check.code) }), el("span", { text: check.message || check.code }))))) : null,
+        el("div", {}, el("b", { text: label(check.code) }), el("span", {}, scanMessage(check.message || check.code)))))) : null,
     data.recommendation ? el("p", { class: "advice", text: `Khuyến nghị: ${data.recommendation}` }) : null,
     el("div", { class: "meta" },
       el("span", { text: `Trang: ${hostOf(page.url)}` }),
