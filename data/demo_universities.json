@@ -1,0 +1,22 @@
+[
+  {
+    "id": "DEMO",
+    "name": "Trường Đại học Demo",
+    "aliases": ["Đại học Demo"],
+    "official_domains": [{"hostname": "school.localhost", "evidence_id": "demo-host"}],
+    "impersonating_domains": [{"hostname": "impostor.localhost", "evidence_id": "demo-impostor"}],
+    "payment_channels": [{"hostname": "partner.localhost", "path": "/tuition", "evidence_id": "demo-partner"}],
+    "verified_accounts": [{"bank_bin": "000000", "account": "000DEMOA", "evidence_id": "demo-account"}],
+    "account_policy": {
+      "kind": "exclusive_accounts", "evidence_id": "demo-policy",
+      "accounts": [{"bank_bin": "000000", "account": "000DEMOA"}]
+    },
+    "evidence": [
+      {"id": "demo-host", "scope": "domain", "verified_at": "2026-12-12", "valid_until": null, "source_url": null, "synthetic": true, "note": "Hostname trường trong kịch bản local."},
+      {"id": "demo-impostor", "scope": "impersonation", "verified_at": "2026-12-12", "valid_until": null, "source_url": null, "synthetic": true, "note": "Hostname mạo danh đã gắn nhãn trong fixture."},
+      {"id": "demo-partner", "scope": "tuition_channel", "verified_at": "2026-12-12", "valid_until": null, "source_url": null, "synthetic": true, "note": "Cổng học phí mô phỏng của đối tác."},
+      {"id": "demo-account", "scope": "tuition_account", "verified_at": "2026-12-12", "valid_until": null, "source_url": null, "synthetic": true, "note": "Định danh đích tổng hợp dùng để so khớp."},
+      {"id": "demo-policy", "scope": "tuition_policy", "verified_at": "2026-12-12", "valid_until": "2027-06-30", "source_url": null, "synthetic": true, "note": "Tình huống mô phỏng chỉ cho phép một cặp BIN và tài khoản cho học phí trong học kỳ."}
+    ]
+  }
+]

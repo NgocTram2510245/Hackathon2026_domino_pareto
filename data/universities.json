@@ -1,0 +1,28 @@
+[
+  {
+    "id": "HCMUT",
+    "name": "Trường Đại học Bách khoa, ĐHQG-HCM",
+    "aliases": ["HCMUT", "Đại học Bách khoa TP.HCM"],
+    "official_domains": [{"hostname": "mybk.hcmut.edu.vn", "evidence_id": "MYBK"}],
+    "payment_channels": [],
+    "verified_accounts": [],
+    "account_policy": {"kind": "no_direct_transfer", "payment_flow": "DIRECT_OUTSIDE_PORTAL", "evidence_id": "MYBK-TUITION"},
+    "evidence": [
+      {"id": "MYBK", "scope": "domain", "source_url": "https://mybk.hcmut.edu.vn/bksi/vi/blog/quy-trinh-dang-ky-mon-hoc", "verified_at": "2026-12-12", "valid_until": null, "synthetic": false, "note": "Trang hướng dẫn học vụ trên MyBK. Bản ghi chỉ xác minh hostname."},
+      {"id": "MYBK-TUITION", "scope": "tuition_policy", "source_url": "https://mybk.hcmut.edu.vn/bksi/public/en/blog/hoc-phi", "verified_at": "2026-12-12", "valid_until": null, "synthetic": false, "note": "Mục 1 hướng dẫn sinh viên dùng BKPay2. Quy tắc này chỉ xét yêu cầu chuyển khoản học phí trực tiếp ngoài cổng."}
+    ]
+  },
+  {
+    "id": "HCMUTE",
+    "name": "Trường Đại học Công nghệ Kỹ thuật Thành phố Hồ Chí Minh",
+    "aliases": ["HCMUTE", "Trường Đại học Sư phạm Kỹ thuật TP.HCM"],
+    "official_domains": [{"hostname": "fpo.hcmute.edu.vn", "evidence_id": "FPO"}],
+    "payment_channels": [{"hostname": "e-bills.vn", "path": "/pay/hcmute", "evidence_id": "FPO-PORTAL"}],
+    "verified_accounts": [],
+    "account_policy": null,
+    "evidence": [
+      {"id": "FPO", "scope": "domain", "source_url": "https://fpo.hcmute.edu.vn/TopicId/bf8900be-b774-43a6-abd8-5eec88cc564f/huong-dan-thanh-toan-hoc-phi", "verified_at": "2026-12-12", "valid_until": null, "synthetic": false, "note": "Trang hướng dẫn của Phòng Kế hoạch – Tài chính. Bản ghi chỉ xác minh hostname."},
+      {"id": "FPO-PORTAL", "scope": "tuition_channel", "source_url": "https://tuoitre.hcmute.edu.vn/huong-dan-thanh-toan-hoc-phi-online/", "verified_at": "2026-12-12", "valid_until": null, "synthetic": false, "note": "Hướng dẫn ngày 05/01/2026, bước 1 xác định địa chỉ vào cổng học phí của trường là https://e-bills.vn/pay/hcmute."}
+    ]
+  }
+]

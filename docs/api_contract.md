@@ -1,6 +1,80 @@
-# API Contract (`docs/api_contract.md`)
+# TrustGate · Contract tích hợp Dev 1 và Dev 2
 
-> **Hướng dẫn (10:00–11:10):** Tú cập nhật đúng tên trường và JSON mẫu sau khi chốt bài toán lúc `10:00`, rồi push lên Git để Uyên (Frontend) và Trâm (AI/Eval) chạy song song không phải chờ nhau.
+**Đã chốt cho MVP ngày 12/12/2026.** Web App và Extension dùng chung `POST /api/scan`. Dev 1 sở hữu HTTP, `ScanRequest`, `ScanResponse`, trích xuất và ghép khoản. Dev 2 sở hữu bộ giải mã, registry, luật xác minh và bằng chứng.
+
+## Request và lỗi ảnh
+
+Gửi JSON với `source` là `web` hoặc `extension`. Ba trường `url`, `page_text`, `qr_image_base64` là chuỗi hoặc `null`. Cần ít nhất một đầu vào có dữ liệu. Ví dụ tra tên miền:
+
+```json
+{"source":"web","url":"http://school.localhost/tuition","page_text":null,"qr_image_base64":null}
+```
+
+| Đầu vào | HTTP | Kết quả |
+|---|---|---|
+| Request rỗng, base64 hỏng, sai loại ảnh hoặc vượt giới hạn | 422 | Lỗi validation. Dev 1 cũng ánh xạ `INVALID_IMAGE` từ decoder sang 422. |
+| Có URL hoặc văn bản, bỏ qua ảnh | 200 | `qr.status=NOT_PROVIDED` |
+| PNG/JPEG hợp lệ nhưng mờ hoặc có nhiều mã | 200 | `UNREADABLE`; nhiều mã trả `reason=SELECT_ONE_QR` |
+| Đọc được mã nhưng CRC sai hoặc định dạng ngoài phạm vi | 200 | `UNSUPPORTED`; CRC sai có `crc_valid=false`, dữ liệu đích chuyển tiền để `null` |
+| Đọc được VietQR hoặc URL | 200 | `DECODED`. VietQR giữ account và BIN dạng chuỗi. QR URL giữ `qr.url` để kiểm tra cục bộ. |
+
+Decoder nhận bytes PNG/JPEG, base64 chuẩn, data URI hoặc `None`. Ảnh tối đa 3 MiB, 8 triệu pixel, 8.192 pixel mỗi chiều. Nếu Dev 1 đã chuyển base64 thành bytes để kiểm tra request, truyền trực tiếp bytes vào `verify_payment`.
+
+## Bàn giao dữ liệu trong backend
+
+1. Dev 1 truyền URL thực của trang trong `domain.url`, hostname và trạng thái `MATCH | UNKNOWN | MISMATCH`. `MATCH` ánh xạ thành `PAGE_DOMAIN=PASS`. Kênh đối tác phải khớp cả hostname và đường dẫn đã xác minh. Domain lạ hoặc giống tên trường trả `UNKNOWN`.
+2. `guarded_extracted` dùng ID từ registry (hiện có `DEMO`, `HCMUT`, `HCMUTE`), `action=PAY_TUITION`, `purpose=TUITION` và `method=VIETQR | BANK_TRANSFER | PAYMENT_URL`; core cũng nhận alias `URL`. `amount` là số nguyên VND, `account` và `bank_bin` là chuỗi giữ nguyên số 0 đầu. Giá trị thiếu hoặc mơ hồ để `null`. Mỗi claim dùng đối chiếu có `evidence_quotes` nguyên văn và Dev 1 kiểm tra quote hỗ trợ đúng giá trị.
+3. Server đặt `same_payment_request=True` khi ghép được ảnh với đúng một khoản. Khi có nhiều khoản chưa phân biệt được, truyền `False`. Server chọn registry bằng `TRUSTGATE_DATA_MODE=official|demo`. Hai quyết định này nằm ngoài JSON công khai.
+4. Bản ghi trường gồm `id`, `name`, `aliases`, `official_domains`, `payment_channels`, `verified_accounts`, `account_policy` và `evidence`. Nguồn đối chứng có ID, phạm vi, URL nguồn, ngày xác minh, hạn nếu có và nhãn `synthetic`. Trường chưa có trong registry vẫn cho phép so một claim trên trang với QR đã ghép đúng khoản.
+
+```python
+from backend.verification import verify_payment
+
+result = verify_payment(domain, guarded_extracted, image, same_payment_request=paired)
+result["extraction_source"] = extraction_source
+result["processing_time_ms"] = elapsed_ms  # tính từ đầu request
+return ScanResponse.model_validate(result)
+```
+
+## Response và quy tắc quyết định
+
+`ScanResponse` trả `status`, `summary`, `recommendation`, `university`, `data_mode`, `domain`, `extracted`, `qr`, `checks`, `evidence`, `extraction_source` và `processing_time_ms`. Giữ các trường nullable của QR khi serialize, gồm `reason`, `url`, `account`, `bank_bin`, `amount` và `crc_valid`. Ghi nguồn trích xuất thực tế; với request chỉ có URL, nguồn trích xuất có thể là `null`.
+
+- **RED** khi có mâu thuẫn có căn cứ. Ví dụ `QR_ACCOUNT_MISMATCH` phải dẫn tới quote tài khoản trên trang và tài khoản khác trong QR của cùng khoản thu.
+- **YELLOW** khi thiếu căn cứ cho kết luận thanh toán và chưa phát hiện mâu thuẫn độc lập. Chỉ có URL đúng hoặc chuyển khoản thủ công thiếu QR thuộc nhóm này. Với QR tĩnh, chỉ yêu cầu đối chiếu số tiền khi một bên có công bố hoặc nghiệp vụ đặt `amount_required=True`.
+- **GREEN** khi các kiểm tra bắt buộc của phương thức đều đạt và các dữ kiện đưa vào đối chiếu đều khớp. Với VietQR, cần xác minh cả đích nhận tiền; với QR URL, cần xác minh kênh học phí đúng phạm vi.
+
+Mỗi check trả `code, status, expected, actual, message, evidence_ids`; status là `PASS | MISMATCH | UNKNOWN`. Giá trị so sánh có thể là chuỗi, số, object, list hoặc `null`. Client tra ID trong `evidence` của chính response. Bằng chứng giữ `id, source, field, value` và các thuộc tính theo nguồn, như `quote` của trang hoặc `scope, synthetic, source_url, verified_at, valid_until` của registry.
+
+## Nghiệm thu qua `POST /api/scan`
+
+Năm file dưới đây là **body HTTP gửi nguyên trạng**. File [expected.json](../backend/fixtures/scan_contract/expected.json) riêng chứa verdict, trạng thái QR, giá trị và mã check cần xuất hiện. Tài khoản và BIN đều là dữ liệu demo.
+
+| Fixture | Khác biệt trong request | Kỳ vọng sau khi serialize |
+|---|---|---|
+| [01 · Khớp](../backend/fixtures/scan_contract/01-green-matched.json) | Trang và ảnh A cùng ghi `000DEMOA`, 12.500.000 VND | GREEN, `QR_ACCOUNT_PASS`, `QR_DESTINATION=PASS` |
+| [02 · Tráo QR](../backend/fixtures/scan_contract/02-red-swapped.json) | Giữ nguyên toàn bộ request 01, chỉ đổi ảnh sang tài khoản B | RED, `QR_ACCOUNT_MISMATCH` có hai nguồn, `QR_AMOUNT_PASS` |
+| [03 · Chỉ URL](../backend/fixtures/scan_contract/03-yellow-url-only.json) | URL demo hợp lệ, text và ảnh đều null | YELLOW, `PAGE_DOMAIN=PASS`, `NOT_PROVIDED` |
+| [04 · Chuyển thủ công](../backend/fixtures/scan_contract/04-yellow-manual.json) | Có trường, tài khoản và số tiền trên trang; không gửi ảnh | YELLOW, `method=BANK_TRANSFER`, `NOT_PROVIDED` |
+| [05 · Chưa ghép được khoản](../backend/fixtures/scan_contract/05-yellow-unpaired.json) | Hai học kỳ cùng số tiền, khác tài khoản; một ảnh QR chưa gắn với học kỳ nào | YELLOW, QR vẫn `DECODED`, `PAYMENT_CONTEXT=UNKNOWN`; các so sánh phụ thuộc việc ghép khoản không được kết luận khớp hoặc mâu thuẫn |
+
+Trên nhánh đã tích hợp route thật và `backend.schemas.ScanResponse`, chạy tại thư mục gốc:
+
+```powershell
+.\.venv\Scripts\python -m pytest tests/contract/scan_http.py -v
+```
+
+Bộ test khởi động app bằng FastAPI TestClient, đặt registry demo và gửi từng JSON vào route thực. Nó kiểm tra khai báo OpenAPI, JSON trên đường truyền, rồi validate và serialize lại bằng `ScanResponse` của ứng dụng. Nhánh còn thiếu route/schema hoặc vẫn trả 501 sẽ báo lỗi. Bật pipeline thật với LLM hoặc fallback của Dev 1. Test cố định ngày đối chiếu của verifier ở 12/12/2026, trong thời hạn của chính sách demo. Lệnh curl bên dưới dùng ngày do server đang chạy xác định.
+
+Để thử riêng một request trên server demo đang chạy:
+
+```powershell
+curl.exe -H "Content-Type: application/json" --data-binary "@backend/fixtures/scan_contract/02-red-swapped.json" http://127.0.0.1:8000/api/scan
+```
+
+Trên nhánh chỉ có Dev 2, `python -m pytest tests/test_scan_fixtures.py -q` kiểm tra cùng body và cùng đáp án bằng core thật với claim đã gắn nhãn. Kết quả nghiệm thu HTTP được đo riêng bằng lệnh TestClient ở trên.
+
+## API nhập liệu của starter
 
 ## Base URL
 - Local Demo: `http://localhost:8000`

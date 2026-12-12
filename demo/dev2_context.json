@@ -1,0 +1,15 @@
+{
+  "url": "http://school.localhost/tuition",
+  "page_text": "Trường Đại học Demo yêu cầu đóng học phí 12.500.000 VND bằng VietQR. Tài khoản 000DEMOA, BIN 000000.",
+  "extracted": {
+    "university_id": "DEMO", "university_name": "Trường Đại học Demo",
+    "action": "PAY_TUITION", "purpose": "TUITION", "method": "VIETQR",
+    "account": "000DEMOA", "bank_bin": "000000", "amount": 12500000,
+    "same_payment_request": true,
+    "evidence_quotes": {
+      "university_name": "Trường Đại học Demo",
+      "action": "yêu cầu đóng học phí", "purpose": "học phí", "method": "bằng VietQR",
+      "account": "Tài khoản 000DEMOA", "bank_bin": "BIN 000000", "amount": "12.500.000 VND"
+    }
+  }
+}
