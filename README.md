@@ -10,9 +10,17 @@ Khung nền tảng **Data-Centric Backend + AI Hybrid** (Python FastAPI + SQLite
 3. Trên giao diện web, bấm **"Nạp nhanh Bộ Dữ Liệu Demo (1-Click)"** để kiểm chứng toàn luồng:
    `CSV/JSON → Validate Pydantic (lọc dòng bẩn) → Chặn trùng (Idempotency) → SQLite Schema → Hybrid SQL/Rules + AI (Cache & Offline Fallback) → Dashboard & Audit Log`.
 
-## Cấu hình Gemini API Key miễn phí (Tùy chọn)
-* Lấy miễn phí (không cần thẻ tín dụng) tại **[aistudio.google.com/apikey](https://aistudio.google.com/apikey)** → dán vào `backend/.env` ở dòng `GEMINI_API_KEY=...`.
-* Nếu để trống hoặc mất Wi-Fi hội trường, `backend/ai_service.py` **tự động chạy chế độ Offline Fallback** — không bao giờ crash demo.
+## Cấu hình và kiểm tra Gemini (tùy chọn)
+
+1. Tạo API key trong [Google AI Studio](https://aistudio.google.com/apikey).
+2. Nếu chưa có `backend/.env`, sao chép `backend/.env.example` thành `backend/.env`. Điền khóa sau `GEMINI_API_KEY=`. Git bỏ qua file `.env` để khóa được lưu cục bộ.
+3. Sau khi đã cài thư viện của dự án, chạy từ thư mục gốc repo.
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m eval.check_gemini_live
+   ```
+
+Bài kiểm tra dùng dữ liệu học phí mô phỏng. Kết quả `[PASS]` với `extraction_source=llm` xác nhận `/api/scan` đã dùng Gemini. Nếu khóa trống hoặc yêu cầu Gemini gặp lỗi, luồng quét dùng bộ trích xuất cục bộ và trả `extraction_source=fallback` khi có văn bản để phân tích.
 
 ## Phân vùng thư mục chống xung đột Git (3 máy code)
 * **Tú** (`feat/backend`): `backend/models.py`, `schemas.py`, `pipeline.py`, `main.py`, `docs/`, `tests/`
