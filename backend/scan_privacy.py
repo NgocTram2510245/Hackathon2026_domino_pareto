@@ -1,11 +1,13 @@
 """Keep personal payment identifiers out of the public scan result."""
 
+import re
 from urllib.parse import urlsplit
 
 from backend.schemas import ScanResponse
 
 REDACTED = "[đã ẩn]"
 PRIVATE_FIELDS = {"student_id", "invoice_reference", "payment_reference", "description", "recipient"}
+PRIVATE_PATH_SEGMENT = re.compile(r"(/(?:student|sinh-vien|sv|user|bill|invoice)/)([^/\s?#]+)", re.I)
 
 
 def public_url(value: str | None) -> str | None:
@@ -15,7 +17,8 @@ def public_url(value: str | None) -> str | None:
         parts = urlsplit(value)
         if parts.username is not None or parts.password is not None:
             return REDACTED
-        return parts._replace(query="", fragment="").geturl()
+        path = PRIVATE_PATH_SEGMENT.sub(rf"\1{REDACTED}", parts.path)
+        return parts._replace(path=path, query="", fragment="").geturl()
     except ValueError:
         return REDACTED
 

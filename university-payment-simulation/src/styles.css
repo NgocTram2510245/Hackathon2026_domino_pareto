@@ -74,7 +74,7 @@ a { color: inherit; }
 .payment-hero {
   position: relative;
   min-height: var(--hero-height);
-  background: #66737D url("../images/page1/1797075639212_7022327459900898152_g2287150468742253729_f738f31a3e8dee01799a1e523e895647.jpg") center 46% / cover no-repeat;
+  background: linear-gradient(135deg, #0b4a7a 0%, #1c6ca1 52%, #486b84 100%);
 }
 
 .payment-hero::before {
@@ -205,7 +205,7 @@ a { color: inherit; }
   content: "";
   position: absolute;
   inset: 0 5% 0 62%;
-  background: url("../images/page1/1797075687939_7022327459900898152_g2287150468742253729_03f635ac48323ee45bbf4e3a56a6e8e3.jpg") center / cover no-repeat;
+  background: radial-gradient(circle at 70% 50%, rgba(255, 255, 255, 0.25), transparent 68%);
   mask-image: linear-gradient(90deg, transparent, black 23% 78%, transparent);
   pointer-events: none;
 }

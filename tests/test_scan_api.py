@@ -13,7 +13,7 @@ from PIL import Image
 from backend import database, verification, verifier
 from backend.main import app
 from backend.official_guidance import OfficialGuidance
-from backend.scan_privacy import REDACTED
+from backend.scan_privacy import REDACTED, public_url
 from backend.schemas import MAX_QR_BYTES, PaymentContext
 
 
@@ -242,4 +242,28 @@ def test_scan_keeps_decoded_transfer_details(monkeypatch, registry_reference_dat
     assert qr["description"] == REDACTED
     assert qr["initiation_method"] == "11"
     assert {"invoice_reference", "payment_reference", "student_id"} <= qr.keys()
+
+
+def test_public_url_redacts_student_path_identifier(monkeypatch, registry_reference_date):
+    assert (
+        public_url("https://portal.example/student/22110999/tuition?token=abc#sec")
+        == f"https://portal.example/student/{REDACTED}/tuition"
+    )
+    assert (
+        public_url("http://demo-ute.localhost:5173/student-payment?student_id=SV001")
+        == "http://demo-ute.localhost:5173/student-payment"
+    )
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("TRUSTGATE_DATA_MODE", "demo")
+    response = client.post(
+        "/api/scan",
+        json={
+            "source": "web",
+            "url": "http://school.localhost:8000/student/SV999/tuition?x=1",
+            "page_text": "Trường Đại học Demo thông báo học phí học kỳ 1.",
+        },
+    )
+    assert response.status_code == 200
+    assert "SV999" not in response.text
+    assert REDACTED in response.json()["domain"]["url"]
 

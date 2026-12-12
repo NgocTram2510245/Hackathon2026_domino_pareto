@@ -118,3 +118,40 @@ def test_other_emvco_network_is_recognized_without_exposing_a_destination():
     qr = classify_qr(with_crc("00020101021126080004TEST5204599953038405802US5904Test6004City"))
     assert (qr["status"], qr["reason"], qr["crc_valid"]) == ("UNSUPPORTED", "UNSUPPORTED_EMVCO", True)
     assert qr["account"] is None and qr["amount"] is None
+
+
+def _crop_tight(gray: np.ndarray) -> np.ndarray:
+    ys, xs = np.where(gray < 128)
+    return gray[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
+def test_decodes_tightly_cropped_qr_without_quiet_zone():
+    gray = cv2.imread(str(ASSETS / "account-a.png"), cv2.IMREAD_GRAYSCALE)
+    tight = _crop_tight(gray)
+    encoded = cv2.imencode(".png", tight)[1].tobytes()
+    qr = decode_qr(encoded)
+    assert (qr["status"], qr["account"], qr["crc_valid"]) == ("DECODED", "000DEMOA", True)
+
+
+def test_decodes_small_low_contrast_uneven_lighting_and_inverted_qr():
+    gray = cv2.imread(str(ASSETS / "account-a.png"), cv2.IMREAD_GRAYSCALE)
+    small = cv2.resize(gray, (96, 96), interpolation=cv2.INTER_AREA)
+    low_contrast = np.clip(115 + (gray.astype(np.float32) / 255.0) * 60, 0, 255).astype(np.uint8)
+    gradient = np.linspace(-65, 35, gray.shape[1], dtype=np.float32)[None, :]
+    uneven = np.clip(gray.astype(np.float32) * 0.65 + 45 + gradient, 0, 255).astype(np.uint8)
+    inverted = 255 - gray
+
+    for variant in (small, low_contrast, uneven, inverted):
+        encoded = cv2.imencode(".png", variant)[1].tobytes()
+        qr = decode_qr(encoded)
+        assert (qr["status"], qr["account"], qr["crc_valid"]) == ("DECODED", "000DEMOA", True)
+
+
+def test_recovery_preserves_multi_qr_rejection():
+    pictures = []
+    for name in ("a", "b"):
+        gray = _crop_tight(cv2.imread(str(ASSETS / f"account-{name}.png"), cv2.IMREAD_GRAYSCALE))
+        low = np.clip(115 + (gray.astype(np.float32) / 255.0) * 60, 0, 255).astype(np.uint8)
+        pictures.append(cv2.copyMakeBorder(low, 24, 24, 24, 24, cv2.BORDER_CONSTANT, value=175))
+    both = cv2.imencode(".png", np.hstack(pictures))[1].tobytes()
+    assert decode_qr(both)["reason"] == "SELECT_ONE_QR"

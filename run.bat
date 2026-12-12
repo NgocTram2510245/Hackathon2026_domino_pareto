@@ -3,7 +3,8 @@ chcp 65001 >nul
 cd /d "%~dp0"
 
 echo =================================================================
-echo   HACKATHON HCMUTE 2026 — DATA-CENTRIC STARTER KIT (1-CLICK RUN)
+echo   TRUSTGATE AI - CHAY SERVER (che do official/cau hinh tu backend\.env)
+echo   Luu y: De chay 2 bo demo tong hop, hay dung run_demo.bat
 echo =================================================================
 
 where python >nul 2>&1

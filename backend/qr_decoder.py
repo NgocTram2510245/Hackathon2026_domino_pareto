@@ -45,6 +45,36 @@ def _image_bytes(image):
     return base64.b64decode(image, validate=True), expected_format
 
 
+def _try_frame(detector: cv2.QRCodeDetector, frame: np.ndarray) -> tuple[bool, str | None]:
+    found, points = detector.detectMulti(frame)
+    if found and len(points) > 1:
+        return True, None
+    value, _, _ = detector.detectAndDecode(frame)
+    return False, value or None
+
+
+def _pad_quiet_zone(image: np.ndarray) -> np.ndarray:
+    pad = max(20, min(48, min(image.shape[:2]) // 8))
+    return cv2.copyMakeBorder(image, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=255)
+
+
+def _recovery_frames(gray: np.ndarray):
+    """Generate preprocessed frames only when fast-path decoding misses degraded QR images."""
+    padded = _pad_quiet_zone(gray)
+    yield padded
+    if max(gray.shape) <= 640:
+        up = cv2.resize(padded, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+        yield up
+        _, up_otsu = cv2.threshold(up, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        yield up_otsu
+    _, otsu = cv2.threshold(padded, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    yield otsu
+    blurred = cv2.GaussianBlur(padded, (3, 3), 0)
+    block = min(51, max(11, (min(padded.shape) // 8) | 1))
+    yield cv2.adaptiveThreshold(blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, block, 5)
+    yield 255 - padded
+
+
 def decode_qr(image: bytes | str | None) -> dict:
     if image is None:
         return qr_result("NOT_PROVIDED")
@@ -78,16 +108,22 @@ def decode_qr(image: bytes | str | None) -> dict:
         # Check both scales before accepting a single destination.
         values = set()
         for frame in frames:
-            found, points = detector.detectMulti(frame)
-            if found and len(points) > 1:
+            multi, value = _try_frame(detector, frame)
+            if multi:
                 return qr_result("UNREADABLE", reason="SELECT_ONE_QR")
-            value, _, _ = detector.detectAndDecode(frame)
             if value:
                 values.add(value)
         if len(values) > 1:
             return qr_result("UNREADABLE", reason="SELECT_ONE_QR")
         if values:
             return classify_qr(values.pop())
+
+        for frame in _recovery_frames(gray):
+            multi, value = _try_frame(detector, frame)
+            if multi:
+                return qr_result("UNREADABLE", reason="SELECT_ONE_QR")
+            if value:
+                return classify_qr(value)
     except (UnicodeError, cv2.error):
         pass
     return qr_result("UNREADABLE", reason="NO_READABLE_QR")

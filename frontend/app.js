@@ -90,6 +90,14 @@
       ].join("\n\n"),
       qr: "unknown.png",
     },
+    ai_natural: {
+      url: demoUrl("school", "valid.html"),
+      text: [
+        "Thông báo hoàn tất nghĩa vụ tài chính học kỳ 2",
+        "Trường Đại học Demo thông báo thu lệ phí nhập học 12.500.000 VND. Sinh viên chuyển thẳng vào tài khoản mở tại Vietcombank mà không qua cổng sinh viên, số tài khoản 000DEMOA, quét mã QR thanh toán bên dưới.",
+      ].join("\n\n"),
+      qr: "account-a.png",
+    },
   };
 
   // ---------- DOM helpers ----------

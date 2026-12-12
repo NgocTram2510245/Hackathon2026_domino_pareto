@@ -1,38 +1,83 @@
-# Hackathon HCMUTE 2026 — Đội Domino Pareto
+# TrustGate AI — Đội Domino Pareto (Hackathon HCMUTE 2026)
 
-Backend TrustGate cung cấp `POST /api/scan` để xác minh URL, văn bản học phí và ảnh VietQR. Xem [cách chạy demo và bàn giao DEV 3](docs/DEV_HANDOFF.md), [API contract](docs/api_contract.md) và [audit tích hợp](docs/INTEGRATION_AUDIT.md).
+> **Verify the website. Verify the QR. Verify the payment.**
+> Hệ thống phát hiện website giả mạo trường đại học và xác minh yêu cầu thanh toán học phí (đặc biệt là đích chuyển tiền mã hóa trong mã VietQR) **trước khi người dùng chuyển tiền**.
 
-Khung nền tảng **Data-Centric Backend + AI Hybrid** (Python FastAPI + SQLite/SQLAlchemy + Pydantic + AI Cache/Offline Fallback + Frontend 3 tab Tailwind/Chart.js) cho đội 4 thành viên (**Tú · Uyên · Trâm · Linh**).
+---
 
-## Chạy nhanh 1-Click (Local Demo)
-1. Bấm đúp **`run.bat`** (tự tạo `.venv`, cài thư viện trong `backend/requirements.txt`, chạy FastAPI và tự mở `http://localhost:8000`).
-2. Xem tài liệu API OpenAPI tại **`http://localhost:8000/docs`**.
-3. Trên giao diện web, bấm **"Nạp nhanh Bộ Dữ Liệu Demo (1-Click)"** để kiểm chứng toàn luồng:
-   `CSV/JSON → Validate Pydantic (lọc dòng bẩn) → Chặn trùng (Idempotency) → SQLite Schema → Hybrid SQL/Rules + AI (Cache & Offline Fallback) → Dashboard & Audit Log`.
+## Kiến trúc 4 lớp (**Action Consistency Verification**)
 
-## Cấu hình và kiểm tra Gemini (tùy chọn)
+Thay vì chỉ dựa vào blacklist hay để AI phán đoán cảm tính, TrustGate AI đối chiếu nhất quán **CLAIM – ACTION – DESTINATION – EVIDENCE** qua một Backend FastAPI dùng chung cho **Web App** và **Chrome Extension (MV3)**:
 
-1. Tạo API key trong [Google AI Studio](https://aistudio.google.com/apikey).
-2. Nếu chưa có `backend/.env`, sao chép `backend/.env.example` thành `backend/.env`. Điền khóa sau `GEMINI_API_KEY=`. Git bỏ qua file `.env` để khóa được lưu cục bộ.
-3. Sau khi đã cài thư viện của dự án, chạy từ thư mục gốc repo.
+1. **Lớp 1 — Xác minh tên miền (`backend/verifier.py`):** Chuẩn hóa hostname (`urlsplit`, IDNA), so khớp ranh giới tên miền chính thức/đối tác/mạo danh và phát hiện tên miền na ná (*look-alike*).
+2. **Lớp 2 — AI trích xuất ngữ cảnh (`backend/ai_extractor.py`, `backend/llm_provider.py`):** Hybrid giữa regex cục bộ (STK, BIN, số tiền, MSSV, mã hóa đơn) và **Gemini API** hiểu ngữ nghĩa tiếng Việt tự nhiên. Dữ liệu cá nhân được **che cục bộ (Local PII Redaction)** trước khi gửi LLM, mọi claim phải kèm trích dẫn nguyên văn qua **Semantic Evidence Guard**, và tự động fallback cục bộ khi không có key hoặc mất mạng.
+3. **Lớp 3 — Giải mã & phân tích VietQR (`extension/`, `backend/qr_decoder.py`, `backend/vietqr_parser.py`):** Extension quét DOM và viewport bằng `jsQR` (Web Worker); Backend giải mã ảnh upload bằng chuỗi `OpenCV` đa pass (thêm *quiet zone*, phóng `2×`, *Otsu*, *Adaptive Gaussian*, đảo cực) và phân tích chuẩn TLV + kiểm tra `CRC-16` cho cả VietQR tĩnh (`11`) và động (`12`, đối chiếu MSSV trong tag `62.05`).
+4. **Lớp 4 — Đối chiếu bằng chứng (`backend/verification.py`, `backend/official_guidance.py`):** Luật xác định (`R01–R14`) trả về **`RED` / `YELLOW` / `GREEN`** kèm mã bằng chứng truy vết (`WEB_xx`, `QR_xx`, `KB_xx`, `DOC_xx`) và che định danh cá nhân trong phản hồi công khai (`backend/scan_privacy.py`).
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m eval.check_gemini_live
-   ```
+---
 
-Bài kiểm tra dùng dữ liệu học phí mô phỏng. Kết quả `[PASS]` với `extraction_source=llm` xác nhận `/api/scan` đã dùng Gemini. Nếu khóa trống hoặc yêu cầu Gemini gặp lỗi, luồng quét dùng bộ trích xuất cục bộ và trả `extraction_source=fallback` khi có văn bản để phân tích.
+## Chạy nhanh 1-Click & Demo
 
-## Phân vùng thư mục chống xung đột Git (3 máy code)
-* **Tú** (`feat/backend`): `backend/models.py`, `schemas.py`, `pipeline.py`, `main.py`, `docs/`, `tests/`
-* **Uyên** (`feat/frontend`): `frontend/`
-* **Trâm** (`feat/ai-eval`): `backend/ai_service.py`, `eval/`, `data/`, `README.md`
-* **Linh** *(100% Web)*: gửi `.csv` / Slide / Brief qua Zalo & Google Drive (không cần cài Git).
+### 1. Khởi động Backend + Web App + Bộ demo 1
+Bấm đúp **`run_demo.bat`** (bật `TRUSTGATE_DATA_MODE=demo`, lắng nghe cục bộ tại `127.0.0.1:8000`):
+* **Web App:** <http://127.0.0.1:8000> (gồm 5 nút demo 1-click gọi API thật: *Hợp lệ · Tên miền giả · QR bị tráo · Đối tác lạ · AI ngữ cảnh*)
+* **Bộ demo 1 (4 trang HTML chuẩn):** <http://127.0.0.1:8000/demo/>
+* **Swagger API docs:** <http://127.0.0.1:8000/docs>
 
-## Kiểm thử & Đánh giá chỉ số G3 (cho Slide & CV)
+*(Ghi chú: `run.bat` dùng để khởi động server theo cấu hình `TRUSTGATE_DATA_MODE=official` trong `backend/.env`.)*
+
+### 2. Khởi động Bộ demo 2 — Cổng học phí mô phỏng (`university-payment-simulation/`)
+Trang React/Vite tái hiện giao diện giống cổng thanh toán học phí thật của trường (dữ liệu tổng hợp):
 ```powershell
-# Chạy unit test (clean, duplicate, invalid, AI cache)
-.\.venv\Scripts\python.exe -m pytest -v
-
-# Chạy đánh giá G3 (Accuracy, tỷ lệ chặn dữ liệu bẩn, độ trễ p95) → xuất eval/eval_report.md
-.\.venv\Scripts\python.exe eval\eval.py
+cd university-payment-simulation
+npm.cmd ci
+npm.cmd run dev
 ```
+Mở trên Chrome/Edge (`*.localhost` tự trỏ về máy cục bộ, không cần sửa file `hosts`):
+* `http://demo-ute.localhost:5173` → **GREEN** (tài khoản trường `000DEMOFEE`)
+* `http://demo-ute-hocphi.localhost:5173` → **RED** (trang nhái tên miền & tráo QR sang `000DEMOSWAP`)
+* `http://127.0.0.1:5173` → **YELLOW** (tên miền chưa có trong danh mục)
+
+### 3. Cài Chrome Extension (MV3)
+1. Mở `chrome://extensions` và bật **Developer mode**.
+2. Chọn **Load unpacked** → trỏ vào thư mục `extension/`.
+3. Mở bất kỳ trang demo nào, bấm biểu tượng **TrustGate AI** → **Quét trang này** → **Xem chi tiết trên Web App**.
+
+---
+
+## Cấu hình và kiểm tra Gemini API (tùy chọn)
+1. Tạo API key miễn phí tại [Google AI Studio](https://aistudio.google.com/apikey).
+2. Sao chép `backend/.env.example` thành `backend/.env` (file `.env` đã được `.gitignore` loại trừ khỏi Git) và điền `GEMINI_API_KEY=...` (hoặc đặt biến môi trường).
+3. Chạy kiểm tra live:
+```powershell
+.\.venv\Scripts\python.exe -m eval.check_gemini_live
+```
+Nếu bỏ trống key hoặc mất Internet, `POST /api/scan` tự động chuyển sang trích xuất cục bộ (`extraction_source="fallback"`).
+
+---
+
+## Kiểm thử & Benchmark Ablation (dữ liệu tổng hợp)
+```powershell
+# Toàn bộ unit test & integration test
+.\.venv\Scripts\python.exe -m pytest -q
+
+# Bộ benchmark đối chiếu QR (32 ca, decoder thật)
+.\.venv\Scripts\python.exe -m eval.dev2
+
+# Benchmark Ablation 3 mức (chứng minh vai trò lớp đọc QR)
+.\.venv\Scripts\python.exe -m eval.ablation
+```
+
+| Cấu hình | Phát hiện gian lận (RED) | Bắt mâu thuẫn QR / chính sách | Báo đỏ nhầm (FP) | Khớp verdict (32 ca) | Độ trễ p95 |
+|---|---:|---:|---:|---:|---:|
+| 1. Domain Only | 1/11 (9%) | 0/10 (0%) | 0/6 | 16/32 | 0.5 ms |
+| 2. Domain + Context (không đọc QR) | 1/11 (9%) | 0/10 (0%) | 0/6 | 16/32 | 0.5 ms |
+| 3. TrustGate AI Full (4 lớp) | **11/11 (100%)** | **10/10 (100%)** | **0/6** | **32/32** | 83.6 ms |
+
+---
+
+## Tài liệu liên quan
+* [Brief 1 trang (chuẩn bị nộp BGK)](docs/BRIEF_1_TRANG.md)
+* [Tài liệu bàn giao sản phẩm](docs/BAN_GIAO_SAN_PHAM.md)
+* [API Contract](docs/api_contract.md) · [Hướng dẫn DEV 3 & Checklist Extension](docs/dev3.md) · [Báo cáo QR Acquisition](docs/QR_ACQUISITION.md)
+* [Ghi nhận nguồn tham khảo bên thứ ba](THIRD_PARTY_NOTICES.md)
