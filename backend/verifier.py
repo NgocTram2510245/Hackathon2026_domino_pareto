@@ -26,6 +26,10 @@ QR_WARNINGS = {
     "INVALID_IMAGE": "Ảnh không hợp lệ hoặc vượt giới hạn. Hãy chọn ảnh PNG hoặc JPEG khác.",
     "UNSUPPORTED": "Mã này nằm ngoài phạm vi QR thanh toán được hỗ trợ.",
     "NOT_PROVIDED": "Chưa có dữ liệu mã QR để kiểm tra đích thanh toán.",
+    "EXPLICITLY_UNRELATED": "Mã QR được ghi là minh họa hoặc thuộc yêu cầu khác.",
+    "QR_NOT_FOUND": "Không tìm thấy mã QR trong vùng được quét.",
+    "QR_CAPTURE_UNAVAILABLE": "Không thể chụp vùng hiển thị để tìm mã QR.",
+    "QR_RECOVERY_FAILED": "Chưa thể đọc mã QR bằng phương pháp thay thế.",
 }
 
 
@@ -104,7 +108,7 @@ def _page_lookalike(url: str, registry: tuple[University, ...], today: date) -> 
 def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | None, university: University | None,
                        *, today: date | None = None, same_payment_request: bool | None = None,
                        page_registry: tuple[University, ...] = (), official_guidance: OfficialGuidance | None = None,
-                       nonpositive_amount: bool = False) -> dict:
+                       nonpositive_amount: bool = False, verify_text_destination: bool = False) -> dict:
     """Inputs come from server-side domain checking, evidence guard and decode_qr."""
     today = today or date.today()
     domain = domain or {}
@@ -222,6 +226,27 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
         qr.get("status"), "Đã kiểm tra định dạng QR.")
     check("QR_READ", "PASS" if transfer or link else "UNKNOWN", "VIETQR/URL",
           qr.get("reason") or qr.get("status"), qr_message, qr_ref)
+
+    if verify_text_destination and tuition and not (transfer or link) and extracted.get("method") == "BANK_TRANSFER":
+        account_ref, bank_ref = web("account"), web("bank_bin")
+        bank_bin = extracted.get("bank_bin")
+        if not bank_ref and extracted.get("bank"):
+            bank_name_ref = web("bank")
+            mapping = find_bank(extracted["bank"], today) if bank_name_ref else None
+            if mapping:
+                bank_bin = mapping["bank_bin"]
+                bank_ref = book.add("KB", "BANK_DIRECTORY", "bank_bin", bank_bin,
+                                    source_url=mapping["source_url"], verified_at=mapping["verified_at"],
+                                    scope="bank_bin")
+        if account_ref:
+            pair = {"bank_bin": bank_bin, "account": extracted["account"]}
+            source = next((source for item in university.verified_accounts
+                           if bank_ref and item.bank_bin == bank_bin and item.account == pair["account"]
+                           and (source := university.source(item, "tuition_account", today))), None) if university else None
+            check("TEXT_DESTINATION", "PASS" if source else "UNKNOWN", None, pair,
+                  "Tài khoản ghi trong nội dung khớp danh mục học phí." if source else
+                  "Chưa xác minh được tài khoản ghi trong nội dung.",
+                  account_ref, bank_ref, book.citation(source, pair) if source else None)
 
     if transfer or link:
         method = extracted.get("method")

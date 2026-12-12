@@ -37,6 +37,8 @@ def serve_documents(monkeypatch, handler):
 
 
 def test_llm_school_and_live_policy_reject_direct_transfer(scan_client, monkeypatch):
+    # Exercise the legacy Gemini path. Harness can resolve this claim locally.
+    monkeypatch.setenv("HARNESS_ENABLED", "0")
     monkeypatch.setattr(ai_extractor, "extract_with_gemini", lambda _: {
         "university_name": "HCMUT", "evidence_quotes": {"university_name": "HCMUT"},
     })

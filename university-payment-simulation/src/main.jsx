@@ -5,6 +5,19 @@ import { formatAmount, formatFee, paymentFee, qrImagePath, students, university 
 import "./styles.css";
 
 const paymentMethods = ["ACB", "VNPAY", "BIDV", "AGRIBANK"];
+const scenarios = new Map([
+  ["valid", "Thanh toán đúng khoản"],
+  ["destination", "Tài khoản nhận thay đổi"],
+  ["journey", "Thông tin đổi giữa các bước"],
+  ["unrelated", "QR chỉ để minh họa"],
+  ["recovery", "QR trong khung ảnh được cô lập"],
+]);
+
+function paymentUrl(pathname, studentId, scenario) {
+  const query = new URLSearchParams({ student_id: studentId });
+  if (scenario !== "valid") query.set("scenario", scenario);
+  return { pathname, search: `?${query}` };
+}
 const historicalInvoices = [
   { id: "DEMO-H001", created: "11/09/2026 18:52:03", expires: "11/09/2026 19:52:03", amount: 23000000 },
   { id: "DEMO-H002", created: "10/04/2026 19:54:12", expires: "12/04/2026 19:54:12", amount: 2500000 },
@@ -109,6 +122,7 @@ function Home() {
   const [id, setId] = useState("");
   const [error, setError] = useState("");
   const [partnerOffset, setPartnerOffset] = useState(0);
+  const [scenario, setScenario] = useState("valid");
   const partners = ["VNPAY", "VNPAY QR", "Vietcombank"];
 
   function search(event) {
@@ -118,10 +132,10 @@ function Home() {
       setError(studentId ? "Không tìm thấy mã sinh viên." : "Vui lòng nhập mã sinh viên.");
       return;
     }
-    navigate({ pathname: "/student-payment", search: "?student_id=" + studentId });
+    navigate(paymentUrl("/student-payment", studentId, scenario));
   }
 
-  return <main className="payment-hero">
+  return <main className="payment-hero" data-ucar-payment-step="LOGIN_PAGE">
     <div className="hero-container">
       <div className="hero-content">
         <section className="introduction" id="gioi-thieu">
@@ -151,6 +165,11 @@ function Home() {
           </button>
           {error && <p className="lookup-error" id="lookup-error" role="alert">{error}</p>}
         </form>
+        <label className="demo-scenario">Kịch bản mô phỏng
+          <select value={scenario} onChange={(event) => setScenario(event.target.value)}>
+            {[...scenarios].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
       </div>
       <section className="payment-partners" aria-label="Đối tác thanh toán mô phỏng">
         <button type="button" className="partner-arrow" aria-label="Đối tác trước" onClick={() => setPartnerOffset((partnerOffset + 2) % 3)}>‹</button>
@@ -164,7 +183,7 @@ function Home() {
   </main>;
 }
 
-function StudentPayment({ student }) {
+function StudentPayment({ student, scenario }) {
   const navigate = useNavigate();
   const [method, setMethod] = useState("");
   const fields = [
@@ -177,16 +196,16 @@ function StudentPayment({ student }) {
   function submit(event) {
     event.preventDefault();
     if (method !== "VNPAY") return;
-    navigate({
-      pathname: "/qr-payment",
-      search: "?student_id=" + student.id,
-    }, { state: { method } });
+    navigate(paymentUrl(scenario === "journey" ? "/payment-gateway" : "/qr-payment", student.id, scenario),
+      { state: { method } });
   }
 
-  return <main className="payment-hero">
+  return <main className="payment-hero" data-ucar-payment-step={method ? "PAYMENT_METHOD_SELECTION" : "TUITION_INFORMATION_PAGE"}>
     <div className="student-payment-container">
       <section className="payment-panel" aria-labelledby="student-info-heading">
         <h2 id="student-info-heading">Thông tin sinh viên</h2>
+        <p data-ucar-tuition-summary>{university} yêu cầu đóng học phí {formatAmount(student.amount)} bằng chuyển khoản.
+          {" "}MSSV {student.id}. Hóa đơn {student.invoice}.</p>
         {fields.map(([name, label, value]) => <div className="student-information-field" key={name}>
           <label htmlFor={name}>{label}</label>
           <input id={name} name={name} value={value} readOnly />
@@ -227,7 +246,22 @@ function StudentPayment({ student }) {
   </main>;
 }
 
-function QrPayment({ student }) {
+function PaymentGateway({ student, scenario }) {
+  const requestedStudent = students.get(student.id === "SV001" ? "SV002" : "SV001");
+  return <main className="payment-hero" data-ucar-payment-step="PAYMENT_GATEWAY_PAGE">
+    <section className="payment-panel">
+      <h1>Cổng VNPAY mô phỏng</h1>
+      <p>{university} yêu cầu đóng học phí {formatAmount(requestedStudent.amount)} bằng VietQR.
+        {" "}MSSV {requestedStudent.id}. Hóa đơn {requestedStudent.invoice}.</p>
+      <Link className="primary-button" to={paymentUrl("/qr-payment", student.id, scenario)}
+        state={{ method: "VNPAY" }}>Hiện mã QR</Link>
+    </section>
+  </main>;
+}
+
+function QrPayment({ student: original, scenario }) {
+  const student = scenario === "journey" ? students.get(original.id === "SV001" ? "SV002" : "SV001") : original;
+  const image = scenario === "destination" ? `/fixtures/lookalike/${student.id}.png` : qrImagePath(student.id);
   const invoiceRows = [
     ["Số tiền", formatAmount(student.amount)],
     ["Phí giao dịch", formatFee(paymentFee)],
@@ -240,7 +274,7 @@ function QrPayment({ student }) {
         <Link className="payment-identity" to="/">PAYMENT <span>DEMO</span></Link>
         <span className="payment-language"><strong>VN</strong> | EN</span>
       </header>
-      <main>
+      <main data-ucar-payment-step="QR_PAYMENT_PAGE">
         <div className="qr-payment-content">
           <section className="qr-payment-left" aria-labelledby="qr-heading">
             <h1 className="qr-section-heading" id="qr-heading">Ứng dụng mobile<br />quét mã</h1>
@@ -248,9 +282,12 @@ function QrPayment({ student }) {
             <div className="payment-identity">PAYMENT <span>QR DEMO</span></div>
             <figure className="qr-figure">
               <div className="qr-frame">
-                <img src={qrImagePath(student.id)} alt="Mã QR thanh toán kiểm thử" />
+                {scenario === "recovery"
+                  ? <iframe title="Ảnh QR mô phỏng trong khung cô lập" sandbox=""
+                    srcDoc={`<body style="margin:0;background:white"><img alt="QR mô phỏng" src="${image}" style="width:100%;height:auto"></body>`} />
+                  : <img src={image} alt="Mã QR thanh toán kiểm thử" />}
               </div>
-              <figcaption className="qr-caption">Scan to Pay</figcaption>
+              <figcaption className="qr-caption">{scenario === "unrelated" ? "QR này chỉ dùng minh họa." : "Scan to Pay"}</figcaption>
             </figure>
             <p className="simulation-notice"><strong>DEMO</strong> · Mã QR không thực hiện thanh toán thật.</p>
             <h2 className="invoice-heading">Thanh toán hóa đơn</h2>
@@ -262,10 +299,11 @@ function QrPayment({ student }) {
             <div className="invoice-context">
               <p>{university} · Học phí · VNPAY mô phỏng (VietQR)</p>
               <p>Hóa đơn {student.invoice} · MSSV {student.id}</p>
+              {scenario === "destination" && <p>Tài khoản 000DEMOFEE, BIN 000000.</p>}
               <p>{student.name} · Khoa {student.faculty}</p>
             </div>
             <div className="cancel-section">
-              <Link className="cancel-button" to={{ pathname: "/student-payment", search: "?student_id=" + student.id }} replace>Hủy</Link>
+              <Link className="cancel-button" to={paymentUrl("/student-payment", original.id, scenario)} replace>Hủy</Link>
             </div>
           </section>
           <section aria-labelledby="apps-heading">
@@ -281,16 +319,20 @@ function QrPayment({ student }) {
   </div>;
 }
 
-function PaymentRoute({ qr = false }) {
+function PaymentRoute({ stage = "student" }) {
   const [params] = useSearchParams();
   const { state } = useLocation();
   const student = students.get(params.get("student_id"));
+  const requested = params.get("scenario");
+  const scenario = scenarios.has(requested) ? requested : "valid";
 
   if (!student) return <Navigate to="/" replace />;
-  if (qr && state?.method !== "VNPAY") {
-    return <Navigate to={{ pathname: "/student-payment", search: "?student_id=" + student.id }} replace />;
+  if (stage !== "student" && state?.method !== "VNPAY") {
+    return <Navigate to={paymentUrl("/student-payment", student.id, scenario)} replace />;
   }
-  return qr ? <QrPayment student={student} /> : <StudentPayment key={student.id} student={student} />;
+  if (stage === "qr") return <QrPayment student={student} scenario={scenario} />;
+  if (stage === "gateway") return <PaymentGateway student={student} scenario={scenario} />;
+  return <StudentPayment key={student.id} student={student} scenario={scenario} />;
 }
 
 function App() {
@@ -311,7 +353,8 @@ function App() {
         <Route index element={<Home />} />
         <Route path="student-payment" element={<PaymentRoute />} />
       </Route>
-      <Route path="qr-payment" element={<PaymentRoute qr />} />
+      <Route path="payment-gateway" element={<PaymentRoute stage="gateway" />} />
+      <Route path="qr-payment" element={<PaymentRoute stage="qr" />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </>;

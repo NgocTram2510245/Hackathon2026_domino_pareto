@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from backend.schemas import ScanResponse
 
 REDACTED = "[đã ẩn]"
-PRIVATE_FIELDS = {"student_id", "invoice_reference", "payment_reference", "description", "recipient"}
+PRIVATE_FIELDS = {"student_id", "invoice_reference", "payment_reference", "description", "recipient", "beneficiary"}
 
 
 def public_url(value: str | None) -> str | None:

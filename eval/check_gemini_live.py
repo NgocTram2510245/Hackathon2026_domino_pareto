@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import base64
-import json
+import argparse
 import os
 from pathlib import Path
+from unittest.mock import patch
 
-import httpx
 from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 
-from backend.llm_provider import DEFAULT_MODEL, GEMINI_URL, OUTPUT_SCHEMA, SYSTEM_PROMPT, TIMEOUT
+from backend.llm_provider import DEFAULT_MODEL, GeminiError, extract_with_gemini
 from backend.main import app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,41 +24,25 @@ SAMPLE_TEXT = (
 
 
 def _probe_model(api_key: str, model: str) -> tuple[bool, int | None, str]:
-    body = {
-        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-        "contents": [{"role": "user", "parts": [{"text": "Trường Đại học Demo thu lệ phí nhập học qua VietQR."}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "responseJsonSchema": OUTPUT_SCHEMA,
-            "maxOutputTokens": 512,
-        },
-    }
+    """Use the product transport and validation, returning only sanitized error codes."""
     try:
-        response = httpx.post(
-            f"{GEMINI_URL}/{model}:generateContent",
-            headers={"x-goog-api-key": api_key},
-            json=body,
-            timeout=TIMEOUT,
-        )
-        if response.status_code == 200:
-            candidate = response.json()["candidates"][0]
-            if candidate.get("finishReason") == "STOP":
-                parts = candidate["content"]["parts"]
-                json.loads("".join(part.get("text", "") for part in parts if not part.get("thought")))
-                return True, 200, "OK"
-            return False, 200, f"finishReason={candidate.get('finishReason')}"
-        return False, response.status_code, response.text[:160].replace("\n", " ")
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
-        return False, None, f"{type(exc).__name__}: {exc}"
+        with patch.dict(os.environ, {"GEMINI_API_KEY": api_key, "GEMINI_MODEL": model}):
+            extract_with_gemini("Trường Đại học Demo thu lệ phí nhập học qua VietQR.", report_errors=True)
+        return True, 200, "OK"
+    except GeminiError as exc:
+        return False, exc.status_code, exc.code
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pipeline", choices=("harness", "baseline", "both"), default="harness")
+    args = parser.parse_args(argv)
     load_dotenv(ROOT / "backend" / ".env")
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         print("[CHƯA CÓ KEY] GEMINI_API_KEY trong backend/.env đang trống.")
         print("Các bước bật AI thật:")
-        print("  1. Tạo API key miễn phí tại: https://aistudio.google.com/apikey")
+        print("  1. Tạo API key tại: https://aistudio.google.com/apikey")
         print("  2. Dán vào backend/.env ở dòng: GEMINI_API_KEY=...")
         print("  3. Chạy lại: .\\.venv\\Scripts\\python.exe -m eval.check_gemini_live")
         return 2
@@ -83,26 +67,40 @@ def main() -> int:
         else:
             return 1
 
-    os.environ["GEMINI_MODEL"] = active_model
-    os.environ["TRUSTGATE_DATA_MODE"] = "demo"
+    pipelines = ("baseline", "harness") if args.pipeline == "both" else (args.pipeline,)
+    for pipeline in pipelines:
+        with patch.dict(os.environ, {
+            "GEMINI_MODEL": active_model, "TRUSTGATE_DATA_MODE": "demo",
+            "HARNESS_ENABLED": "1" if pipeline == "harness" else "0",
+            "HARNESS_MAX_LLM_CALLS": "1", "HARNESS_MAX_RETRIES": "0", "HARNESS_MAX_STEPS": "12",
+            "HARNESS_TIMEOUT_SECONDS": "20", "EXECUTION_TRACE_ENABLED": "1",
+        }):
+            if not _scan_pipeline(active_model, pipeline):
+                return 1
+    print("[PASS] Gemini live hoạt động và trích xuất ngữ cảnh thành công.")
+    return 0
+
+
+def _scan_pipeline(active_model: str, pipeline: str) -> bool:
     qr_bytes = (ROOT / "demo" / "assets" / "account-a.png").read_bytes()
-    client = TestClient(app)
-    response = client.post(
-        "/api/scan",
-        json={
-            "source": "web",
-            "url": None,
-            "page_text": SAMPLE_TEXT,
-            "qr_image_base64": base64.b64encode(qr_bytes).decode(),
-        },
-    )
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/scan",
+            json={
+                "source": "web",
+                "url": None,
+                "page_text": SAMPLE_TEXT,
+                "qr_image_base64": base64.b64encode(qr_bytes).decode(),
+            },
+        )
     if response.status_code != 200:
-        print(f"[LỖI] /api/scan trả HTTP {response.status_code}: {response.text}")
-        return 1
+        print(f"[LỖI] /api/scan trả HTTP {response.status_code}.")
+        return False
 
     body = response.json()
     extracted = body.get("extracted") or {}
     checks = {check["code"]: check["status"] for check in body.get("checks", [])}
+    print(f"pipeline={pipeline}")
     print(f"model={active_model}")
     print(f"status={body.get('status')}")
     print(f"extraction_source={body.get('extraction_source')}")
@@ -112,13 +110,20 @@ def main() -> int:
 
     if body.get("extraction_source") != "llm":
         print("[LỖI] Hệ thống vẫn rơi về fallback thay vì dùng 'llm'.")
-        return 1
+        return False
     if body.get("status") != "RED" or checks.get("QR_BANK_MISMATCH") != "MISMATCH":
         print(f"[LỖI] Kết luận chưa đạt kỳ vọng RED/QR_BANK_MISMATCH: {checks}")
-        return 1
+        return False
 
-    print("[PASS] Gemini live hoạt động và trích xuất ngữ cảnh thành công.")
-    return 0
+    if pipeline == "harness":
+        harness = body.get("harness") or {}
+        analysis = harness.get("ai_analysis") or {}
+        print(f"harness.ai_analysis={analysis.get('status')}")
+        print(f"harness.llm_calls={harness.get('llm_calls')}")
+        if analysis.get("status") != "USED" or harness.get("llm_calls") != 1:
+            print("[LỖI] Trạng thái Gemini trong Harness chưa đồng nhất với kết quả trích xuất.")
+            return False
+    return True
 
 
 if __name__ == "__main__":

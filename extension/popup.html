@@ -2,13 +2,13 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <title>TrustGate AI</title>
+  <title>UCAR · TrustGate AI</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header class="head">
     <img src="icons/icon32.png" alt="" width="24" height="24">
-    <div class="head-title">TrustGate <b>AI</b><small>Kiểm tra trước khi đóng học phí</small></div>
+    <div class="head-title">UCAR · TrustGate <b>AI</b><small>Kiểm tra trước khi đóng học phí</small></div>
     <span id="server" class="dot" title="Đang kiểm tra máy chủ…"></span>
   </header>
 
@@ -48,7 +48,19 @@
     <span id="manual-note" class="manual-note" hidden></span>
   </footer>
 
+  <details class="options">
+    <summary>Tùy chọn xác minh</summary>
+    <label><input id="qr-recovery" type="checkbox" checked> Tìm mã trong vùng hiển thị nếu cần</label>
+    <label><input id="guardian" type="checkbox"> Nhắc kiểm tra trước khi thanh toán trên trang này</label>
+    <div class="row">
+      <button id="journey-start" class="btn btn-ghost" type="button">Bắt đầu hành trình</button>
+      <button id="journey-clear" class="btn btn-ghost" type="button">Xóa hành trình</button>
+    </div>
+    <p id="journey-notice" role="status"></p>
+  </details>
+
   <script src="qr-acquisition.js"></script>
+  <script src="payment-session.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -75,7 +75,8 @@ def parse_vietqr(payload: str) -> dict:
         return qr_result("DECODED", "VIETQR", account=account, bank_bin=bank,
                          amount=amount, description=additional.get("08"), crc_valid=True,
                          initiation_method=fields["01"], invoice_reference=additional.get("01"),
-                         payment_reference=additional.get("05"))
+                         payment_reference=additional.get("05"),
+                         beneficiary=fields["59"] if 0 < len(fields.get("59", "")) <= 25 else None)
     except KeyError:
         reason = "MISSING_FIELD"
     except ValueError as exc:

@@ -19,6 +19,8 @@ from sqlalchemy.orm import Session
 
 from backend.ai_extractor import extract_payment_context
 from backend.database import get_db
+from backend.harness import enabled as harness_enabled, scan as scan_with_harness
+from backend.harness_journey import journeys
 from backend.knowledge_base import load_universities
 from backend.models import AuditLog, IngestionJob, RecordItem
 from backend.pipeline import build_dashboard_summary, ingest_records, parse_csv_bytes
@@ -29,6 +31,8 @@ from backend.schemas import (
     DomainResult,
     IngestBatchRequest,
     IngestJobResponse,
+    JourneyCapability,
+    MAX_QR_BASE64_LENGTH,
     RecordItemResponse,
     ScanRequest,
     ScanResponse,
@@ -60,6 +64,46 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+
+class LimitScanBody:
+    """Cap buffered scan bodies, including requests without a Content-Length."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"].rstrip("/") != "/api/scan":
+            await self.app(scope, receive, send)
+            return
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > MAX_QR_BASE64_LENGTH + 256 * 1024:
+                await JSONResponse({"detail": "Scan request exceeds the size limit"}, status_code=413)(scope, receive, send)
+                return
+            body.extend(chunk)
+            if not message.get("more_body"):
+                break
+
+        async def replay():
+            if body is not None:
+                return consume()
+            return await receive()
+
+        def consume():
+            nonlocal body
+            message = {"type": "http.request", "body": bytes(body), "more_body": False}
+            body = None
+            return message
+
+        await self.app(scope, replay, send)
+
+
+app.add_middleware(LimitScanBody)
 
 
 @app.middleware("http")
@@ -110,6 +154,14 @@ def api_scan(
         fixtures = json.loads(MOCK_RESPONSES.read_text(encoding="utf-8"))
         return fixtures[mock]
 
+    hostname = urlsplit(payload.url).hostname if payload.url else None
+    try:
+        hostname = hostname.rstrip(".").encode("idna").decode("ascii") if hostname else None
+    except UnicodeError:
+        hostname = None
+    if harness_enabled("HARNESS_ENABLED"):
+        return scan_with_harness(payload, hostname)
+
     if payload.qr_raw_payload is not None:
         qr = classify_qr(payload.qr_raw_payload)
     elif payload.qr_scan_status == "UNSUPPORTED":
@@ -123,11 +175,6 @@ def api_scan(
         raise HTTPException(status_code=422, detail="QR image could not be processed")
     schools = load_universities()
     extraction = extract_payment_context(payload.page_text, schools)
-    hostname = urlsplit(payload.url).hostname if payload.url else None
-    try:
-        hostname = hostname.rstrip(".").encode("idna").decode("ascii") if hostname else None
-    except UnicodeError:
-        hostname = None
     result = verify_payment(
         {"url": payload.url, "hostname": hostname}, extraction.context, payload.qr_image_bytes,
         same_payment_request=qr["status"] == "DECODED" and extraction.same_payment_request,
@@ -144,6 +191,12 @@ def api_scan(
         "extraction_source": extraction.source,
         "processing_time_ms": round((perf_counter() - started_at) * 1000),
     }))
+
+
+@app.post("/api/journey/clear", tags=["TrustGate"])
+def clear_payment_journey(payload: JourneyCapability):
+    journeys.clear(payload.token)
+    return {"cleared": True}
 
 
 def serialize_item(item: RecordItem) -> RecordItemResponse:

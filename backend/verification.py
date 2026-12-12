@@ -17,14 +17,15 @@ def verify_payment(domain: dict | BaseModel | None, extracted: dict | BaseModel 
                    data_mode: str | None = None, today: date | None = None,
                    read_official_guidance: bool = False, allow_identifier_pairing: bool = False,
                    allow_dynamic: bool = True, decoded_qr: dict | None = None,
-                   nonpositive_amount: bool = False) -> dict:
+                   nonpositive_amount: bool = False, registry: tuple | None = None,
+                   verify_text_destination: bool = False, official_guidance=None) -> dict:
     """Return JSON-ready verification fields. Keyword arguments belong to the server."""
     if isinstance(extracted, BaseModel):
         extracted = extracted.model_dump(mode="json")
     if isinstance(domain, BaseModel):
         domain = domain.model_dump(mode="json")
     mode = os.getenv("TRUSTGATE_DATA_MODE", "official") if data_mode is None else data_mode
-    schools = tuple(load_universities(mode=mode))
+    schools = tuple(load_universities(mode=mode)) if registry is None else registry
     school_id = (extracted or {}).get("university_id")
     school = None
     if school_id:
@@ -53,11 +54,12 @@ def verify_payment(domain: dict | BaseModel | None, extracted: dict | BaseModel 
             same_payment_request = any(references) or (not references and student_and_amount_match)
         if same_payment_request:
             qr["student_id"] = student
-    guidance = None
+    guidance = official_guidance
     if read_official_guidance and mode == "official" and school and qr["status"] != "INVALID_IMAGE":
         guidance = inspect_official_guidance(school, today or date.today())
     verdict = verify_consistency(domain, extracted, qr, school, today=today,
                                  same_payment_request=same_payment_request, page_registry=schools,
-                                 official_guidance=guidance, nonpositive_amount=nonpositive_amount)
+                                 official_guidance=guidance, nonpositive_amount=nonpositive_amount,
+                                 verify_text_destination=verify_text_destination)
     return dict(data_mode=mode, university=school.name if school else None,
                 domain=domain, extracted=extracted, qr=qr, **verdict)

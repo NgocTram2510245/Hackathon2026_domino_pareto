@@ -15,7 +15,9 @@
     "[hidden]", "[aria-hidden='true']", "[contenteditable='true']", SENSITIVE_FORM,
   ].join(",");
 
-  const root = document.querySelector("main, [role='main'], article") || document.body;
+  const mail = globalThis.ucarMailScope?.() || {};
+  const root = mail.isMail ? mail.root : document.querySelector("main, [role='main'], article") || document.body;
+  if (!root) return { url: location.origin, text: "", mailScopeUnavailable: true };
 
   const visibility = new Map();
   function isVisible(element) {
@@ -56,7 +58,9 @@
   // ---- Visible text, one block per paragraph, separated by a blank line ----
   const parts = [];
   let currentBlock = null;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const simulationSummary = ["demo-ute.localhost", "demo-ute-hocphi.localhost"].includes(location.hostname)
+    ? root.querySelector("[data-ucar-tuition-summary]") : null;
+  const walker = document.createTreeWalker(simulationSummary || root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType === Node.ELEMENT_NODE) {
       if (node.tagName === "BR" && parts.length) parts[parts.length - 1] += " ";
@@ -91,5 +95,8 @@
     url: url.length <= MAX_URL ? url : null,
     title: document.title,
     text,
+    journeyStep: root.dataset.ucarPaymentStep || (
+      /\b(?:vietqr|qr)\b/i.test(text) && /học phí/i.test(text) ? "QR_PAYMENT_PAGE" : null
+    ),
   };
 })();

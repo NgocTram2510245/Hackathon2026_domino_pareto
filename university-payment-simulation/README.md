@@ -4,6 +4,8 @@ Website mô phỏng cổng thanh toán học phí của **Trường Demo UTE** (
 
 Chỉ chạy trên máy cục bộ. Không đưa lên Internet. Mã QR không thực hiện giao dịch thật.
 
+Menu **Kịch bản mô phỏng** có các ca đổi đích nhận, đổi thông tin giữa các bước, QR minh họa và đọc ảnh trong khung cô lập. Xem cách dùng tiện ích UCAR trong [hướng dẫn demo Harness](../docs/harness/DEMO_GUIDE.md).
+
 ## Chạy
 
 ```powershell

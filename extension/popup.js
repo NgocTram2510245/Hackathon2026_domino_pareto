@@ -159,7 +159,7 @@ async function prepareUpload(file) {
 async function readPage(tab) {
   try {
     const [injection] = await withTimeout(chrome.scripting.executeScript({
-      target: { tabId: tab.id }, files: ["extractor.js"],
+      target: { tabId: tab.id }, files: ["page-scope.js", "extractor.js"],
     }), 2500, "PAGE_READ_TIMEOUT");
     if (!injection?.result || !injection.documentId) throw new Error("empty result");
     return { page: injection.result, documentId: injection.documentId };
@@ -190,7 +190,7 @@ async function scan(manualQr) {
     step("Đang tìm mã QR...");
     const qr = manualQr
       ? { note: `Đã dùng ảnh QR đã chọn: ${manualQr.name}` }
-      : await acquireQr(tab, documentId, target, step);
+      : await acquireQr(tab, documentId, target, step, $("#qr-recovery").checked);
     offerUpload = !qr.raw;
     await target.check();
 
@@ -200,6 +200,12 @@ async function scan(manualQr) {
     if (manualQr) payload.qr_image_base64 = manualQr.base64;
     if (qr.raw) payload.qr_raw_payload = qr.raw;
     if (qr.status) payload.qr_scan_status = qr.status;
+    if (qr.activity) payload.browser_qr_status = qr.activity;
+    if (qr.candidates?.length) payload.qr_candidates = qr.candidates;
+    if (JOURNEY_STEPS.has(page.journeyStep)) {
+      const token = await getJourney(tab).catch(() => null);
+      if (token) payload.journey = { token, step: page.journeyStep };
+    }
 
     step(qr.raw ? "Đã phát hiện mã QR. Đang xác minh đích thanh toán..."
       : "Đang xác minh đích thanh toán...");
@@ -233,6 +239,97 @@ async function scan(manualQr) {
   }
 }
 
+function renderContextSummary(data) {
+  const context = data.extracted || {};
+  const qr = data.qr || {};
+  const checks = Array.isArray(data.checks) ? data.checks : [];
+  const methods = { VIETQR: "Quét mã VietQR", BANK_TRANSFER: "Chuyển khoản ngân hàng",
+    PAYMENT_URL: "Mở cổng hoặc liên kết thanh toán" };
+  const money = (value) => typeof value === "number"
+    ? new Intl.NumberFormat("vi-VN").format(value) + " VND" : "Chưa xác định";
+  const visibleValue = (value) => value === "[đã ẩn]" ? "Đã nhận diện · đã ẩn thông tin riêng tư"
+    : value || "Chưa xác định";
+  const extraction = data.extraction_source === "llm"
+    ? "Đã phân tích bằng Gemini và đối chiếu dữ kiện với nội dung gốc."
+    : data.extraction_source === "fallback"
+      ? "Đã trích xuất thông tin bằng quy tắc cục bộ."
+      : "Chưa có thông tin ngữ cảnh được trích xuất.";
+  const analysis = data.harness?.ai_analysis;
+  const modelAttempted = (analysis?.calls || data.harness?.llm_calls || 0) > 0 || (data.harness?.execution_trace || [])
+    .some((event) => event.tool_name === "analyze_payment_context");
+  const aiIssue = ({
+    GEMINI_RATE_LIMIT: "Dịch vụ Gemini đang giới hạn lượt gọi. Bạn có thể quét lại sau.",
+    GEMINI_AUTH: "Máy chủ chưa xác thực được cấu hình Gemini.",
+    GEMINI_TIMEOUT: "Gemini phản hồi quá thời gian cho phép.",
+    GEMINI_NETWORK: "Chưa kết nối được dịch vụ Gemini.",
+    GEMINI_INVALID_RESPONSE: "Phản hồi Gemini chưa có cấu trúc hợp lệ.",
+    GEMINI_INVALID_SCHEMA: "Phản hồi Gemini chứa dữ liệu ngoài cấu trúc cho phép.",
+    GEMINI_HTTP: "Dịch vụ Gemini chưa xử lý được yêu cầu.",
+    NO_GROUNDED_MODEL_CLAIMS: "Chưa tìm được dữ kiện do Gemini trích xuất có căn cứ trong nội dung gốc.",
+    INSUFFICIENT_SCAN_BUDGET: "Lượt quét đã dùng hết ngân sách dành cho bước AI.",
+  })[analysis?.reason];
+  const binding = checks.find((check) => check.code === "PAYMENT_CONTEXT");
+  const destination = checks.find((check) => check.code === "QR_DESTINATION" || check.code === "TEXT_DESTINATION");
+  const destinationStatus = destination?.status === "PASS" ? "Khớp nguồn đối chứng về đích nhận."
+    : destination?.status === "MISMATCH" ? "Mâu thuẫn với nguồn đối chứng về đích nhận."
+      : "Chưa xác minh được đích nhận.";
+  const fields = [
+    ["Bên được nêu trong yêu cầu", visibleValue(context.university_name)],
+    ["Khoản thu", context.purpose === "TUITION" ? "Học phí" : "Chưa xác định"],
+    ["Hành động được yêu cầu", context.action === "PAY_TUITION" ? "Đóng học phí" : "Chưa xác định"],
+    ["Số tiền được yêu cầu", money(context.amount)],
+    ["Phương thức", methods[context.method] || "Chưa xác định"],
+    ["Tài khoản ghi trong nội dung", visibleValue(context.account)],
+    ["Ngân hàng ghi trong nội dung", context.bank || context.bank_bin || "Chưa xác định"],
+    ["Người nhận ghi trong nội dung", visibleValue(context.recipient)],
+  ];
+  if (context.student_id) fields.push(["MSSV", visibleValue(context.student_id)]);
+  if (context.invoice_reference) fields.push(["Hóa đơn", visibleValue(context.invoice_reference)]);
+  if (context.payment_reference) fields.push(["Tham chiếu thanh toán", visibleValue(context.payment_reference)]);
+  if (context.payment_flow === "DIRECT_OUTSIDE_PORTAL") {
+    fields.push(["Luồng thanh toán được yêu cầu", "Chuyển khoản trực tiếp ngoài cổng sinh viên"]);
+  }
+  const missing = [
+    !context.university_name && "bên yêu cầu",
+    !context.action && "hành động thanh toán",
+    !context.purpose && "khoản thu",
+    context.amount == null && "số tiền",
+    !context.method && "phương thức",
+    !context.account && !qr.account && !qr.url && "đích nhận tiền",
+  ].filter(Boolean);
+  return el("section", { class: "context-summary card", "aria-label": "Kết quả phân tích ngữ cảnh" },
+    el("h3", { text: "UCAR đã phân tích được gì?" }),
+    el("p", { class: "context-source", text: extraction }),
+    analysis ? el("p", { class: "context-ai", text: ({
+      USED: `Gemini đã bổ sung dữ kiện có căn cứ · ${analysis.calls} lượt gọi.`,
+      NOT_CONFIGURED: "Gemini chưa được cấu hình. Đang dùng phân tích cục bộ.",
+      FALLBACK: `Gemini chưa cung cấp được dữ kiện có căn cứ sau ${analysis.calls} lượt gọi. Đang dùng phân tích cục bộ.`,
+      SKIPPED: analysis.reason === "LOCAL_CONTEXT_SUFFICIENT"
+        ? "Đã đủ thông tin để đối chiếu bằng quy tắc cục bộ."
+        : analysis.reason === "LLM_CALLS_DISABLED" ? "Cấu hình hiện tại đã tắt lượt gọi Gemini."
+          : "Lượt quét này dùng các bước phân tích cục bộ.",
+    })[analysis.status] || "Chưa xác định trạng thái phân tích Gemini." }) : null,
+    aiIssue ? el("p", { text: aiIssue }) : null,
+    !analysis && modelAttempted && data.extraction_source !== "llm" ? el("p", {
+      text: "Gemini chưa bổ sung được dữ kiện có căn cứ. Kết quả dưới đây dùng thông tin trích xuất cục bộ.",
+    }) : null,
+    el("dl", {}, fields.map(([name, value]) => el("div", {},
+      el("dt", { text: name }), el("dd", { text: value })))),
+    el("p", { text: "Các dữ kiện trên được nhận diện từ nội dung trang hoặc thư." }),
+    qr.status === "DECODED" ? el("div", { class: "context-destination" },
+      el("b", { text: "Đích đọc từ mã QR" }),
+      el("p", { text: qr.type === "VIETQR"
+        ? `Tài khoản ${visibleValue(qr.account)} · BIN ${qr.bank_bin || "chưa xác định"} · Số tiền ${money(qr.amount)}`
+        : qr.type === "URL" ? visibleValue(qr.url) : "Định dạng chưa hỗ trợ đối chiếu." }),
+    ) : null,
+    el("p", { text: binding?.status === "PASS" ? "Đã xác định QR liên quan tới khoản học phí đang xét."
+      : "Chưa đủ căn cứ liên kết mã QR với khoản học phí đang xét." }),
+    el("p", { text: destinationStatus }),
+    missing.length ? el("p", { class: "context-missing",
+      text: `Chưa nhận diện được ${missing.join(", ")}.` }) : null,
+  );
+}
+
 function renderResult(data, page, qrNote) {
   const verdict = VERDICT[data.status] || VERDICT.YELLOW;
   const checks = Array.isArray(data.checks) ? data.checks : [];
@@ -242,12 +339,15 @@ function renderResult(data, page, qrNote) {
   if (!shown.length) shown = checks.filter((check) => KEY_PASSES.test(check.code));
   shown = shown.slice(0, 3);
   const passed = checks.filter((check) => check.status === "PASS").length;
+  const activity = data.harness?.execution_trace || [];
+  const journey = data.journey;
 
   $("#result").replaceChildren(
     el("div", { class: `verdict verdict-${data.status}` },
       el("div", { class: "verdict-status", text: verdict.status }),
       el("div", { class: "verdict-title", text: verdict.title }),
       data.summary ? el("p", { class: "verdict-summary", text: data.summary }) : null),
+    renderContextSummary(data),
     shown.length ? el("ul", { class: "issues" }, shown.map((check) =>
       el("li", { class: `issue issue-${check.status}` },
         el("span", { class: "issue-icon", "aria-hidden": "true", text: ICON[check.status] || "•" }),
@@ -258,6 +358,14 @@ function renderResult(data, page, qrNote) {
       data.data_mode === "demo" ? el("span", { text: "Dữ liệu mô phỏng · chỉ dùng để thử nghiệm" }) : null,
       el("span", { text: qrNote }),
       el("span", { text: `${passed}/${checks.length} kiểm tra khớp · ${data.processing_time_ms ?? "?"} ms` })),
+    activity.length ? el("details", { class: "scan-history" }, el("summary", { text: "Hoạt động xác minh" }),
+      el("ul", {}, activity.map((entry) => el("li", {
+        text: `${entry.execution_status === "SUCCESS" ? "✓" : "!"} ${entry.result_summary}`,
+      })))) : null,
+    journey?.available ? el("p", { class: "meta", text: journey.consistency_status === "MISMATCH"
+      ? "Hành trình thanh toán: thông tin khác với bước đã theo dõi."
+      : journey.consistency_status === "MATCH" ? "Hành trình thanh toán: các trường đã đối chiếu khớp."
+        : "Hành trình thanh toán: đã lưu bước quan sát tạm thời." }) : null,
   );
 }
 
@@ -265,6 +373,59 @@ function renderResult(data, page, qrNote) {
 $("#scan").addEventListener("click", () => scan());
 $("#rescan").addEventListener("click", () => scan());
 $("#retry").addEventListener("click", () => scan());
+
+async function activePageTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !/^https?:\/\//.test(tab.url || "")) throw new Error("PAGE_UNAVAILABLE");
+  return tab;
+}
+
+async function forgetJourney(tab) {
+  const token = await getJourney(tab);
+  await chrome.storage.session.remove(journeyKey(tab));
+  if (token) await api("/api/journey/clear", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
+  }, 1500);
+}
+
+$("#journey-start").addEventListener("click", async () => {
+  const notice = $("#journey-notice");
+  try {
+    const tab = await activePageTab();
+    await forgetJourney(tab).catch(() => {});
+    await setJourney(tab);
+    notice.textContent = "Đã bắt đầu hành trình. Quét trang học phí rồi quét trang QR trong cùng tab.";
+  } catch {
+    notice.textContent = "Chưa bắt đầu được hành trình. Hãy mở trang học phí rồi thử lại.";
+  }
+});
+
+$("#journey-clear").addEventListener("click", async () => {
+  const notice = $("#journey-notice");
+  try {
+    await forgetJourney(await activePageTab());
+    notice.textContent = "Đã xóa hành trình của tab này.";
+  } catch {
+    notice.textContent = "Chưa xác nhận được việc xóa trên máy chủ. Bản ghi sẽ hết hạn tự động.";
+  }
+});
+
+$("#guardian").addEventListener("change", async ({ target }) => {
+  try {
+    const tab = await activePageTab();
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: updateGuardian, args: [target.checked] });
+  } catch {
+    target.checked = false;
+    $("#journey-notice").textContent = "Trình duyệt chưa cấp quyền bật nhắc thanh toán trên trang này.";
+  }
+});
+
+activePageTab().then(async (tab) => {
+  const [state] = await chrome.scripting.executeScript({
+    target: { tabId: tab.id }, func: () => Boolean(globalThis.ucarStopGuardian),
+  });
+  $("#guardian").checked = Boolean(state?.result);
+}).catch(() => {});
 $("#details").addEventListener("click", async (event) => {
   if (!lastResult) return;
   const result = lastResult;

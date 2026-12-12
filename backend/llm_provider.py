@@ -9,8 +9,16 @@ import httpx
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-TIMEOUT = httpx.Timeout(10.0, connect=3.0)
+TIMEOUT = httpx.Timeout(6.0, connect=2.0)
 logger = logging.getLogger(__name__)
+
+
+class GeminiError(Exception):
+    def __init__(self, code: str, *, retryable: bool = False, status_code: int | None = None):
+        self.code = code
+        self.retryable = retryable
+        self.status_code = status_code
+        super().__init__(code)
 
 CLAIM_TYPES = {
     "university_name": "string",
@@ -47,12 +55,19 @@ SYSTEM_PROMPT = (
 )
 
 
-def extract_with_gemini(approved_context: str) -> dict | None:
+def extract_with_gemini(
+    approved_context: str, *, report_errors: bool = False, timeout_seconds: float | None = None,
+) -> dict | None:
     """Submit context produced by the local minimizer and fall back on provider errors."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     model = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_MODEL
+    def fail(code: str, *, retryable: bool = False, status_code: int | None = None):
+        if report_errors:
+            raise GeminiError(code, retryable=retryable, status_code=status_code)
+        logger.info("Gemini extraction unavailable (%s)", code)
+
     if not api_key or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", model):
-        return None
+        return fail("GEMINI_NOT_CONFIGURED")
 
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
@@ -68,20 +83,31 @@ def extract_with_gemini(approved_context: str) -> dict | None:
             f"{GEMINI_URL}/{model}:generateContent",
             headers={"x-goog-api-key": api_key},
             json=body,
-            timeout=TIMEOUT,
+            timeout=TIMEOUT if timeout_seconds is None else httpx.Timeout(
+                max(0.1, min(6.0, timeout_seconds)), connect=max(0.1, min(2.0, timeout_seconds)),
+            ),
         )
         response.raise_for_status()
         candidate = response.json()["candidates"][0]
         if candidate.get("finishReason") != "STOP":
-            return None
+            return fail("GEMINI_INCOMPLETE")
         parts = candidate["content"]["parts"]
         result = json.loads("".join(part.get("text", "") for part in parts if not part.get("thought")))
     except httpx.HTTPStatusError as exc:
-        logger.info("Gemini extraction unavailable (HTTP %s)", exc.response.status_code)
-        return None
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
-        logger.info("Gemini extraction unavailable (%s)", type(exc).__name__)
-        return None
-    if isinstance(result, dict) and isinstance(result.get("evidence_quotes"), dict):
+        status = exc.response.status_code
+        if status in {401, 403}:
+            return fail("GEMINI_AUTH", status_code=status)
+        return fail("GEMINI_RATE_LIMIT" if status == 429 else "GEMINI_HTTP",
+                    retryable=status >= 500, status_code=status)
+    except httpx.TimeoutException:
+        return fail("GEMINI_TIMEOUT", retryable=True)
+    except httpx.HTTPError:
+        return fail("GEMINI_NETWORK", retryable=True)
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return fail("GEMINI_INVALID_RESPONSE", retryable=True)
+    if (isinstance(result, dict) and isinstance(quotes := result.get("evidence_quotes"), dict)
+            and all(key == "evidence_quotes" or (key in CLAIM_TYPES and (value is None or isinstance(value, str)))
+                    for key, value in result.items())
+            and all(key in CLAIM_TYPES and isinstance(value, str) for key, value in quotes.items())):
         return result
-    return None
+    return fail("GEMINI_INVALID_SCHEMA", retryable=True)

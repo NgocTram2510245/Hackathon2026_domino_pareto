@@ -5,6 +5,8 @@
   const MIN_SIDE = 32;
   const SENSITIVE = "form:has(input[type='password'], input[autocomplete='one-time-code'], input[name*='otp' i])";
   const decoder = globalThis.trustGateQrDecoder;
+  const mail = globalThis.ucarMailScope?.() || {};
+  if (mail.isMail && !mail.root) return { codes: [], count: 0, mailScopeUnavailable: true };
   const codes = new Map();
   const seen = new Map();
   let failures = 0;
@@ -40,7 +42,8 @@
     const view = doc.defaultView;
     if (!view || performance.now() >= deadline) return [];
     const candidates = [];
-    for (const element of doc.querySelectorAll("img, canvas, svg, iframe")) {
+    const scope = depth === 0 && mail.root ? mail.root : doc;
+    for (const element of scope.querySelectorAll("img, canvas, svg, iframe")) {
       if (performance.now() >= deadline) { incomplete = true; break; }
       if (!visible(element, view)) continue;
       const tag = element.localName;
@@ -54,7 +57,7 @@
       }
     }
     // Keep the broad CSS search bounded independently of img/canvas discovery.
-    const walker = doc.createTreeWalker(doc.body || doc.documentElement, NodeFilter.SHOW_ELEMENT);
+    const walker = doc.createTreeWalker(scope === doc ? doc.body || doc.documentElement : scope, NodeFilter.SHOW_ELEMENT);
     for (let count = 0, element; (element = walker.nextNode()); count++) {
       if (count >= 3500 || performance.now() >= deadline) { incomplete = true; break; }
       const style = view.getComputedStyle(element);
@@ -126,7 +129,17 @@
       image = await loadImage(candidate.key, true);
       result = await sample(image);
     }
-    for (const code of result.codes) codes.set(code.key, { ...code, kind: candidate.kind });
+    const caption = candidate.element.closest("figure")?.querySelector("figcaption");
+    const labels = [
+      candidate.element.getAttribute("alt"),
+      caption && (!caption.checkVisibility || caption.checkVisibility()) ? caption.innerText : null,
+    ].filter(Boolean);
+    const nearbyText = result.codes.length === 1 ? labels.join(" ").replace(/\s+/g, " ").slice(0, 400) : "";
+    for (const code of result.codes) {
+      const prior = codes.get(code.key);
+      codes.set(code.key, { ...code, kind: candidate.kind,
+        nearbyText: prior && prior.nearbyText !== nearbyText ? "" : nearbyText });
+    }
     suspected ||= result.suspected;
     incomplete ||= result.limited;
   }
@@ -137,7 +150,7 @@
     if (pass) await new Promise((resolve) => setTimeout(resolve, 250));
     const candidates = discover(document);
     for (const candidate of candidates) {
-      if (codes.size >= 2) break;
+      if (codes.size >= 5) { incomplete = true; break; }
       if (count >= MAX_CANDIDATES || performance.now() >= deadline) { incomplete = true; break; }
       const { element, key, kind } = candidate;
       if (!seen.has(element)) seen.set(element, new Map());
@@ -147,5 +160,11 @@
       try { await inspect(candidate); } catch { failures++; }
     }
   }
-  return { codes: [...codes.values()], count, failures, suspected, incomplete };
+  let mailRegion;
+  if (mail.root) {
+    const rect = mail.root.getBoundingClientRect();
+    mailRegion = [Math.max(0, rect.left) / innerWidth, Math.max(0, rect.top) / innerHeight,
+      Math.min(innerWidth, rect.right) / innerWidth, Math.min(innerHeight, rect.bottom) / innerHeight];
+  }
+  return { codes: [...codes.values()], count, failures, suspected, incomplete, mailRegion };
 })();

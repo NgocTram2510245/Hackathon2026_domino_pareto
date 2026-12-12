@@ -3,7 +3,7 @@
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Literal
+from typing import Callable, Literal
 
 from backend.knowledge_base import University, find_bank
 from backend.llm_provider import extract_with_gemini
@@ -134,11 +134,12 @@ def _fold_name(value: str) -> str:
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
-def _has_qr_exclusion(page_text: str) -> bool:
+def _has_qr_exclusion(page_text: str, *, include_ambiguity: bool = True) -> bool:
     # A colon or a wrapped line can separate a caption from its QR label.
     for note in QR_NOTE_BOUNDARY.split(page_text.replace("\r\n", "\n").replace("\r", "\n")):
         folded = " ".join(_fold_name(note).split())
-        if PAYMENT_QR.search(folded) and (QR_EXCLUSION.search(folded) or QR_SAMPLE_OR_MULTIPLE.search(folded)):
+        if PAYMENT_QR.search(folded) and (QR_EXCLUSION.search(folded)
+                                         or (include_ambiguity and QR_SAMPLE_OR_MULTIPLE.search(folded))):
             return True
     return False
 
@@ -309,17 +310,20 @@ def _match_school_by_name(name: str, schools: list[University]) -> University | 
     return matches[0] if len(matches) == 1 else None
 
 
-def extract_payment_context(page_text: str | None, schools: list[University]) -> Extraction:
+def extract_payment_context(
+    page_text: str | None, schools: list[University], *,
+    use_model: bool = True, provider: Callable[[str], dict | None] | None = None,
+) -> Extraction:
     if not page_text or not page_text.strip():
         return Extraction(PaymentContext(), None)
 
     deterministic = _page_claims(page_text)
     mentions = _school_mentions(page_text, schools)
     try:
-        provider_text = _provider_context(page_text, deterministic, mentions)
+        provider_text = _provider_context(page_text, deterministic, mentions) if use_model else ""
     except Exception:  # Keep raw content local if minimization fails.
         provider_text = ""
-    raw = extract_with_gemini(provider_text) if provider_text else None
+    raw = (provider or extract_with_gemini)(provider_text) if provider_text else None
     grounded = _guard_claims(raw, provider_text, page_text, schools) if raw else {}
     values: dict[str, Claim] = {}
     quotes: dict[str, str] = {}

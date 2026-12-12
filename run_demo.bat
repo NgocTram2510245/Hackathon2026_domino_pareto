@@ -1,6 +1,7 @@
 @echo off
+setlocal
 chcp 65001 >nul
-cd /d "%~dp0"
+pushd "%~dp0" || exit /b 1
 
 echo =================================================================
 echo   TRUSTGATE AI - CHAY DEMO (du lieu tong hop, chi tren may nay)
@@ -13,13 +14,16 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if not exist ".venv\Scripts\python.exe" (
-    echo [1/3] Dang tao moi truong ao .venv...
-    python -m venv .venv
+set "UCAR_VENV=.venv"
+if exist ".venv\bin\python" set "UCAR_VENV=.venv-win"
+set "UCAR_PYTHON=%UCAR_VENV%\Scripts\python.exe"
+if not exist "%UCAR_PYTHON%" (
+    echo [1/3] Dang tao moi truong ao %UCAR_VENV%...
+    python -m venv "%UCAR_VENV%" || exit /b 1
 )
 
 echo [2/3] Dang kiem tra thu vien Python...
-".venv\Scripts\python.exe" -m pip install -q -r backend\requirements.txt
+"%UCAR_PYTHON%" -m pip install -q -r backend\requirements.txt || exit /b 1
 
 if not exist "backend\.env" (
     copy "backend\.env.example" "backend\.env" >nul
@@ -42,5 +46,6 @@ echo.
 echo   Dong cua so nay (hoac Ctrl+C) de tat server.
 echo.
 start "" /min powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 3; Start-Process 'http://127.0.0.1:8000/demo/'"
-".venv\Scripts\python.exe" -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+"%UCAR_PYTHON%" -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 pause
+popd

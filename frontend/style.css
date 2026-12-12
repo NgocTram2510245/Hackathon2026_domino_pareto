@@ -260,3 +260,14 @@ details.raw summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
 details.raw pre { font-family: var(--mono); font-size: 12px; max-height: 420px; overflow: auto; background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: var(--radius-sm); margin: 10px 0 0; }
 
 .footer { text-align: center; color: var(--muted); font-size: 12.5px; padding: 8px 24px 28px; }
+.harness-activity { overflow-wrap: anywhere; }
+.harness-activity li { margin-block: 0.35rem; }
+.context-summary { overflow-wrap: anywhere; }
+.context-summary h3 { margin: 0 0 8px; font-size: 15px; }
+.context-summary p { margin-block: 8px; }
+.context-summary dl { margin: 10px 0; }
+.context-summary dl > div { padding-block: 5px; border-bottom: 1px solid #e2e8f0; }
+.context-summary dt { font-size: 12px; color: #64748b; }
+.context-summary dd { margin: 2px 0 0; font-weight: 600; }
+.context-summary .context-source { color: #475569; }
+.context-summary .context-missing { color: #854d0e; }

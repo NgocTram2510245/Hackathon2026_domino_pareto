@@ -43,6 +43,8 @@
     [/^BANK_NAME$/, "Tên ngân hàng"],
     [/^ACCOUNT_POLICY$/, "Chính sách tài khoản nhận học phí"],
     [/^QR_DESTINATION$/, "Tài khoản nhận đã xác minh"],
+    [/^TEXT_DESTINATION$/, "Tài khoản ghi trong nội dung"],
+    [/^PAYMENT_JOURNEY_MISMATCH$/, "Thông tin giữa các bước thanh toán"],
   ];
   const LAYERS = [
     { num: "LỚP 1", name: "Xác minh tên miền", match: /^(PAGE_DOMAIN|PAGE_URL_LOOKALIKE)$/ },
@@ -57,6 +59,7 @@
     KNOWLEDGE_BASE: "Danh mục đối chứng",
     BANK_DIRECTORY: "Danh bạ ngân hàng",
     OFFICIAL_DOCUMENT: "Tài liệu chính thức",
+    PAYMENT_JOURNEY: "Các bước đã quét trong hành trình",
   };
   const QR_STATUS = {
     DECODED: "Đã giải mã",
@@ -471,21 +474,161 @@
     if (title.startsWith("Không kết nối")) checkHealth();
   }
 
+  function renderContextSummary(data) {
+    const context = data.extracted || {};
+    const qr = data.qr || {};
+    const checks = Array.isArray(data.checks) ? data.checks : [];
+    const methods = { VIETQR: "Quét mã VietQR", BANK_TRANSFER: "Chuyển khoản ngân hàng",
+      PAYMENT_URL: "Mở cổng hoặc liên kết thanh toán" };
+    const money = (value) => typeof value === "number"
+      ? new Intl.NumberFormat("vi-VN").format(value) + " VND" : "Chưa xác định";
+    const visibleValue = (value) => value === "[đã ẩn]" ? "Đã nhận diện · đã ẩn thông tin riêng tư"
+      : value || "Chưa xác định";
+    const extraction = data.extraction_source === "llm"
+      ? "Đã phân tích bằng Gemini và đối chiếu dữ kiện với nội dung gốc."
+      : data.extraction_source === "fallback"
+        ? "Đã trích xuất thông tin bằng quy tắc cục bộ."
+        : "Chưa có thông tin ngữ cảnh được trích xuất.";
+    const analysis = data.harness?.ai_analysis;
+    const modelAttempted = (analysis?.calls || data.harness?.llm_calls || 0) > 0 || (data.harness?.execution_trace || [])
+      .some((event) => event.tool_name === "analyze_payment_context");
+    const aiIssue = ({
+      GEMINI_RATE_LIMIT: "Dịch vụ Gemini đang giới hạn lượt gọi. Bạn có thể quét lại sau.",
+      GEMINI_AUTH: "Máy chủ chưa xác thực được cấu hình Gemini.",
+      GEMINI_TIMEOUT: "Gemini phản hồi quá thời gian cho phép.",
+      GEMINI_NETWORK: "Chưa kết nối được dịch vụ Gemini.",
+      GEMINI_INVALID_RESPONSE: "Phản hồi Gemini chưa có cấu trúc hợp lệ.",
+      GEMINI_INVALID_SCHEMA: "Phản hồi Gemini chứa dữ liệu ngoài cấu trúc cho phép.",
+      GEMINI_HTTP: "Dịch vụ Gemini chưa xử lý được yêu cầu.",
+      NO_GROUNDED_MODEL_CLAIMS: "Chưa tìm được dữ kiện do Gemini trích xuất có căn cứ trong nội dung gốc.",
+      INSUFFICIENT_SCAN_BUDGET: "Lượt quét đã dùng hết ngân sách dành cho bước AI.",
+    })[analysis?.reason];
+    const binding = checks.find((check) => check.code === "PAYMENT_CONTEXT");
+    const destination = checks.find((check) => check.code === "QR_DESTINATION" || check.code === "TEXT_DESTINATION");
+    const destinationStatus = destination?.status === "PASS" ? "Khớp nguồn đối chứng về đích nhận."
+      : destination?.status === "MISMATCH" ? "Mâu thuẫn với nguồn đối chứng về đích nhận."
+        : "Chưa xác minh được đích nhận.";
+    const fields = [
+      ["Bên được nêu trong yêu cầu", visibleValue(context.university_name)],
+      ["Khoản thu", context.purpose === "TUITION" ? "Học phí" : "Chưa xác định"],
+      ["Hành động được yêu cầu", context.action === "PAY_TUITION" ? "Đóng học phí" : "Chưa xác định"],
+      ["Số tiền được yêu cầu", money(context.amount)],
+      ["Phương thức", methods[context.method] || "Chưa xác định"],
+      ["Tài khoản ghi trong nội dung", visibleValue(context.account)],
+      ["Ngân hàng ghi trong nội dung", context.bank || context.bank_bin || "Chưa xác định"],
+      ["Người nhận ghi trong nội dung", visibleValue(context.recipient)],
+    ];
+    if (context.student_id) fields.push(["MSSV", visibleValue(context.student_id)]);
+    if (context.invoice_reference) fields.push(["Hóa đơn", visibleValue(context.invoice_reference)]);
+    if (context.payment_reference) fields.push(["Tham chiếu thanh toán", visibleValue(context.payment_reference)]);
+    if (context.payment_flow === "DIRECT_OUTSIDE_PORTAL") {
+      fields.push(["Luồng thanh toán được yêu cầu", "Chuyển khoản trực tiếp ngoài cổng sinh viên"]);
+    }
+    const missing = [
+      !context.university_name && "bên yêu cầu",
+      !context.action && "hành động thanh toán",
+      !context.purpose && "khoản thu",
+      context.amount == null && "số tiền",
+      !context.method && "phương thức",
+      !context.account && !qr.account && !qr.url && "đích nhận tiền",
+    ].filter(Boolean);
+    return el("section", { class: "context-summary card", "aria-label": "Kết quả phân tích ngữ cảnh" },
+      el("h3", { text: "UCAR đã phân tích được gì?" }),
+      el("p", { class: "context-source", text: extraction }),
+      analysis ? el("p", { class: "context-ai", text: ({
+        USED: `Gemini đã bổ sung dữ kiện có căn cứ · ${analysis.calls} lượt gọi.`,
+        NOT_CONFIGURED: "Gemini chưa được cấu hình. Đang dùng phân tích cục bộ.",
+        FALLBACK: `Gemini chưa cung cấp được dữ kiện có căn cứ sau ${analysis.calls} lượt gọi. Đang dùng phân tích cục bộ.`,
+        SKIPPED: analysis.reason === "LOCAL_CONTEXT_SUFFICIENT"
+          ? "Đã đủ thông tin để đối chiếu bằng quy tắc cục bộ."
+          : analysis.reason === "LLM_CALLS_DISABLED" ? "Cấu hình hiện tại đã tắt lượt gọi Gemini."
+            : "Lượt quét này dùng các bước phân tích cục bộ.",
+      })[analysis.status] || "Chưa xác định trạng thái phân tích Gemini." }) : null,
+      aiIssue ? el("p", { text: aiIssue }) : null,
+      !analysis && modelAttempted && data.extraction_source !== "llm" ? el("p", {
+        text: "Gemini chưa bổ sung được dữ kiện có căn cứ. Kết quả dưới đây dùng thông tin trích xuất cục bộ.",
+      }) : null,
+      el("dl", {}, fields.map(([name, value]) => el("div", {},
+        el("dt", { text: name }), el("dd", { text: value })))),
+      el("p", { text: "Các dữ kiện trên được nhận diện từ nội dung trang hoặc thư." }),
+      qr.status === "DECODED" ? el("div", { class: "context-destination" },
+        el("b", { text: "Đích đọc từ mã QR" }),
+        el("p", { text: qr.type === "VIETQR"
+          ? `Tài khoản ${visibleValue(qr.account)} · BIN ${qr.bank_bin || "chưa xác định"} · Số tiền ${money(qr.amount)}`
+          : qr.type === "URL" ? visibleValue(qr.url) : "Định dạng chưa hỗ trợ đối chiếu." }),
+      ) : null,
+      el("p", { text: binding?.status === "PASS" ? "Đã xác định QR liên quan tới khoản học phí đang xét."
+        : "Chưa đủ căn cứ liên kết mã QR với khoản học phí đang xét." }),
+      el("p", { text: destinationStatus }),
+      missing.length ? el("p", { class: "context-missing",
+        text: `Chưa nhận diện được ${missing.join(", ")}.` }) : null,
+    );
+  }
+
   function renderResult(data, fromExtension = false) {
     const verdict = VERDICT[data.status] || VERDICT.YELLOW;
     const checks = Array.isArray(data.checks) ? data.checks : [];
     const evidence = Array.isArray(data.evidence) ? data.evidence : [];
     resultBox.replaceChildren(
       renderVerdict(data, verdict, fromExtension),
+      renderContextSummary(data),
       renderLayers(data, checks),
       renderComparison(data, checks, evidence),
       renderChecks(checks),
+      renderHarness(data),
       renderEvidence(evidence),
       el("details", { class: "card raw" },
         el("summary", { text: "Xem JSON gốc từ API" }),
         el("pre", { text: JSON.stringify(data, null, 2) })),
     );
     resultBox.firstElementChild.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function renderHarness(data) {
+    if (!data.harness) return null;
+    const trace = data.harness.execution_trace || [];
+    const qrStatus = {
+      QR_NOT_FOUND: "Không tìm thấy mã QR trong vùng được quét.",
+      QR_DECODE_FAILED: "Đã thấy dấu hiệu mã QR nhưng chưa đọc được.",
+      QR_RECOVERY_SUCCESS: "Đã đọc mã bằng cách quét vùng hiển thị.",
+      QR_RECOVERY_FAILED: "Chưa giải mã được bằng cách quét vùng hiển thị.",
+      QR_CAPTURE_UNAVAILABLE: "Trình duyệt chưa chụp được vùng hiển thị.",
+      QR_UNSUPPORTED_FORMAT: "Mã dùng định dạng chưa hỗ trợ.",
+      QR_MULTIPLE: "Phát hiện nhiều mã QR.",
+    }[data.harness.browser_qr_status];
+    const binding = {
+      BOUND: "Mã QR đã được liên kết với yêu cầu thanh toán.",
+      UNBOUND: "Chưa đủ căn cứ liên kết mã với khoản cần thanh toán.",
+      AMBIGUOUS: "Hãy chọn ảnh chỉ chứa mã của khoản cần kiểm tra.",
+      EXPLICITLY_UNRELATED: "Loại mã có chú thích minh họa hoặc thuộc khoản khác.",
+    }[data.harness.qr_binding];
+    const fields = { amount: "Số tiền", student_id: "MSSV", invoice_reference: "Mã hóa đơn",
+      payment_reference: "Mã tham chiếu" };
+    const steps = { LOGIN_PAGE: "Đăng nhập", STUDENT_INFORMATION_PAGE: "Thông tin sinh viên",
+      TUITION_INFORMATION_PAGE: "Thông tin học phí", PAYMENT_METHOD_SELECTION: "Chọn phương thức",
+      PAYMENT_GATEWAY_PAGE: "Cổng thanh toán", QR_PAYMENT_PAGE: "Trang mã QR" };
+    const journey = data.journey;
+    return el("section", { class: "card harness-activity" },
+      el("h3", { text: "Hoạt động xác minh" }),
+      qrStatus ? el("p", { text: qrStatus }) : null,
+      binding ? el("p", { text: binding }) : null,
+      data.harness.beneficiary_name_verified ? null : el("p", {
+        text: data.harness.beneficiary_name_from_page || data.harness.beneficiary_name_from_qr
+          ? "Tên người nhận được ghi trên trang hoặc trong mã, chưa được xác minh độc lập."
+          : "Chưa thấy tên người nhận. Kết quả về đích nhận dựa trên bằng chứng BIN và tài khoản hiện có.",
+      }),
+      trace.length ? el("ol", {}, trace.map((entry) => el("li", {}, el("b", {
+        text: entry.execution_status === "SUCCESS" ? "Hoàn tất · " : "Chưa hoàn tất · ",
+      }), entry.result_summary, ` (${entry.duration_ms} ms)`,
+      entry.fallback_used ? " · Đã dùng phương án thay thế" : ""))) : null,
+      journey?.available ? el("details", { open: true },
+        el("summary", { text: "Hành trình thanh toán" }),
+        el("p", { text: journey.steps.map((step) => steps[step] || step).join(" → ") }),
+        el("p", { text: journey.consistency_status === "MISMATCH"
+          ? `Thông tin thay đổi: ${journey.mismatches.map((field) => fields[field] || field).join(", ")}.`
+          : journey.consistency_status === "MATCH" ? "Các trường được đối chiếu khớp giữa các bước."
+            : "Đã quan sát bước này. Hãy quét bước tiếp theo trong cùng tab." })) : null,
+    );
   }
 
   function renderVerdict(data, verdict, fromExtension) {

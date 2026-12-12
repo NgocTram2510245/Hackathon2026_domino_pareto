@@ -21,6 +21,24 @@ QR_DATA_URIS = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG"
 
 ScanStatus = Literal["RED", "YELLOW", "GREEN"]
 PaymentMethod = Literal["VIETQR", "BANK_TRANSFER", "PAYMENT_URL"]
+JourneyStep = Literal["LOGIN_PAGE", "STUDENT_INFORMATION_PAGE", "TUITION_INFORMATION_PAGE",
+                      "PAYMENT_METHOD_SELECTION", "PAYMENT_GATEWAY_PAGE", "QR_PAYMENT_PAGE"]
+BrowserQRStatus = Literal["QR_NOT_FOUND", "QR_DECODE_FAILED", "QR_DECODE_SUCCESS",
+                          "QR_RECOVERY_SUCCESS", "QR_RECOVERY_FAILED", "QR_CAPTURE_UNAVAILABLE",
+                          "QR_UNSUPPORTED_FORMAT", "QR_MULTIPLE"]
+
+
+class QRCandidate(BaseModel):
+    payload: str = Field(min_length=1, max_length=7089)
+    nearby_text: str | None = Field(default=None, max_length=400)
+
+
+class JourneyCapability(BaseModel):
+    token: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class JourneyRequest(JourneyCapability):
+    step: JourneyStep
 
 
 class ScanRequest(BaseModel):
@@ -37,6 +55,9 @@ class ScanRequest(BaseModel):
         description="Exact text decoded by the client from one QR symbol.",
     )
     qr_scan_status: Literal["MULTIPLE", "UNREADABLE", "UNSUPPORTED"] | None = None
+    qr_candidates: list[QRCandidate] = Field(default_factory=list, max_length=5)
+    browser_qr_status: BrowserQRStatus | None = None
+    journey: JourneyRequest | None = None
     _qr_image_bytes: bytes | None = PrivateAttr(default=None)
 
     @field_validator("url", "page_text", "qr_image_base64", mode="before")
@@ -99,11 +120,16 @@ class ScanRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_scan_input(self) -> ScanRequest:
-        if not any((self.url, self.page_text, self.qr_image_base64, self.qr_raw_payload, self.qr_scan_status)):
+        if not any((self.url, self.page_text, self.qr_image_base64, self.qr_raw_payload, self.qr_scan_status,
+                    self.qr_candidates, self.browser_qr_status)):
             # Preserve the legacy validation response for callers with an empty request.
             raise ValueError("Provide at least one of url, page_text or qr_image_base64")
         if sum(value is not None for value in (self.qr_image_base64, self.qr_raw_payload, self.qr_scan_status)) > 1:
             raise ValueError("Provide only one of qr_image_base64, qr_raw_payload or qr_scan_status")
+        if self.qr_candidates and (self.qr_image_base64 or self.qr_raw_payload or self.qr_scan_status != "MULTIPLE"):
+            raise ValueError("QR candidates require a MULTIPLE scan status and no other QR input")
+        if self.qr_candidates and len({candidate.payload for candidate in self.qr_candidates}) < 2:
+            raise ValueError("MULTIPLE candidate details require at least two distinct payloads")
         if self.qr_image_base64 is not None:
             self._qr_image_bytes = self.decode_qr_image(self.qr_image_base64)
         return self
@@ -157,6 +183,7 @@ class QRResult(BaseModel):
     description: str | None = None
     url: str | None = None
     reason: str | None = None
+    beneficiary: str | None = Field(default=None, max_length=25)
 
 
 class VerificationCheck(BaseModel):
@@ -170,7 +197,8 @@ class VerificationCheck(BaseModel):
 
 class EvidenceRecord(BaseModel):
     id: str
-    source: Literal["WEBSITE_TEXT", "PAGE_URL", "QR_DECODER", "KNOWLEDGE_BASE", "BANK_DIRECTORY", "OFFICIAL_DOCUMENT"]
+    source: Literal["WEBSITE_TEXT", "PAGE_URL", "QR_DECODER", "KNOWLEDGE_BASE",
+                    "BANK_DIRECTORY", "OFFICIAL_DOCUMENT", "PAYMENT_JOURNEY"]
     field: str
     value: JsonValue
     quote: str | None = None
@@ -183,6 +211,54 @@ class EvidenceRecord(BaseModel):
     registry_id: str | None = None
     note: str | None = None
     crc_valid: bool | None = None
+
+
+class ToolEvent(BaseModel):
+    event_id: str
+    scan_id: str
+    tool_name: str
+    execution_status: Literal["SUCCESS", "FAILED", "TIMEOUT", "SKIPPED"]
+    started_at: datetime
+    finished_at: datetime
+    duration_ms: int
+    attempt_number: int
+    selection_reason: str
+    result_summary: str
+    error_code: str | None = None
+    fallback_used: bool = False
+    retryable: bool = False
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class AIAnalysisResult(BaseModel):
+    status: Literal["NOT_CONFIGURED", "SKIPPED", "USED", "FALLBACK"]
+    model: str | None = None
+    calls: int = Field(default=0, ge=0)
+    reason: str
+    error_codes: list[str] = Field(default_factory=list)
+
+
+class HarnessResult(BaseModel):
+    enabled: bool = True
+    execution_trace: list[ToolEvent]
+    tools_executed: list[str]
+    recovery_attempts: list[str]
+    duration_ms: int
+    llm_calls: int
+    ai_analysis: AIAnalysisResult | None = None
+    qr_binding: Literal["BOUND", "UNBOUND", "AMBIGUOUS", "EXPLICITLY_UNRELATED"]
+    browser_qr_status: BrowserQRStatus | None = None
+    beneficiary_name_from_qr: bool = False
+    beneficiary_name_from_page: bool = False
+    beneficiary_name_verified: bool = False
+
+
+class JourneyResult(BaseModel):
+    available: bool = False
+    consistency_status: Literal["UNAVAILABLE", "OBSERVED", "MATCH", "MISMATCH"] = "UNAVAILABLE"
+    steps: list[JourneyStep] = Field(default_factory=list)
+    mismatches: list[str] = Field(default_factory=list)
+    checked_fields: list[str] = Field(default_factory=list)
 
 
 class ScanResponse(BaseModel):
@@ -198,6 +274,13 @@ class ScanResponse(BaseModel):
     evidence: list[EvidenceRecord] = Field(default_factory=list)
     recommendation: str
     processing_time_ms: int | None = Field(default=None, ge=0)
+    scan_id: str | None = None
+    verification_status: Literal["COMPLETED", "LIMITED"] | None = None
+    reason_codes: list[str] = Field(default_factory=list)
+    missing_evidence: list[str] = Field(default_factory=list)
+    conflicting_evidence: list[str] = Field(default_factory=list)
+    harness: HarnessResult | None = None
+    journey: JourneyResult | None = None
 
 
 class UniversitySummary(BaseModel):

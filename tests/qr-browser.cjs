@@ -28,7 +28,7 @@ test("MV3 popup acquisition, screenshot, and API handoff", { timeout: 120000 }, 
   await cp(join(root, "extension"), extension, { recursive: true });
   const manifestPath = join(extension, "manifest.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  assert.deepEqual(manifest.permissions, ["activeTab", "scripting"]);
+  assert.deepEqual(manifest.permissions, ["activeTab", "scripting", "storage"]);
   assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1:8000/*"]);
   if (api !== defaultApi) {
     const popupPath = join(extension, "popup.js");
@@ -354,11 +354,180 @@ test("MV3 popup acquisition, screenshot, and API handoff", { timeout: 120000 }, 
     assert.equal(verification?.qrType, "VIETQR");
     assert.match(result.text, /Dữ liệu mô phỏng/);
     const originalResult = await (await original).json();
+    assert.equal(originalResult.harness.qr_binding, "BOUND");
+    const contextPanel = popup.locator(".context-summary");
+    assert.match(await contextPanel.innerText(), /UCAR đã phân tích được gì/);
+    assert.match(await contextPanel.innerText(), /Trường Demo UTE/);
+    assert.match(await contextPanel.innerText(), /12\.500\.000 VND/);
+    assert.match(await contextPanel.innerText(), /Quét mã VietQR/);
+    assert.match(await contextPanel.innerText(), /quy tắc cục bộ/);
+    assert.match(await contextPanel.innerText(), /Khớp nguồn đối chứng về đích nhận/);
+    assert.doesNotMatch(await contextPanel.innerText(), /INV-SV001|FEE-SV001|MSSV SV001/);
+    assert.equal(await popup.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     const newPage = context.waitForEvent("page");
     await popup.locator("#details").evaluate((button) => button.click());
     const web = await newPage;
     await web.waitForURL(`${api}/`);
     assert.deepEqual(JSON.parse(await web.locator("#result .raw pre").textContent()), originalResult);
+    assert.match(await web.locator(".context-summary").innerText(), /Trường Demo UTE/);
     await web.close();
+  });
+
+  await t.test("context panel presents missing data and renders Gemini claims as text", async () => {
+    await open("/empty");
+    const { request } = await scan();
+    assert.ok(request);
+    assert.match(await popup.locator(".context-summary").innerText(), /Chưa nhận diện được/);
+    await popup.evaluate(() => {
+      const section = renderContextSummary({
+        extracted: { university_name: '<img src=x onerror="window.contextInjected=true">',
+          purpose: "TUITION", action: "PAY_TUITION", method: "BANK_TRANSFER" },
+        extraction_source: "llm", qr: {}, checks: [],
+      });
+      document.querySelector("#result").replaceChildren(section);
+    });
+    assert.match(await popup.locator(".context-summary").innerText(), /Đã phân tích bằng Gemini/);
+    assert.match(await popup.locator(".context-summary").innerText(), /Chuyển khoản ngân hàng/);
+    assert.equal(await popup.locator(".context-summary img").count(), 0);
+    assert.equal(await popup.evaluate(() => window.contextInjected), undefined);
+    await popup.evaluate(() => {
+      document.querySelector("#result").replaceChildren(renderContextSummary({
+        extraction_source: "fallback", extracted: {}, qr: {}, checks: [],
+        harness: { execution_trace: [], ai_analysis: {
+          status: "FALLBACK", calls: 1, reason: "GEMINI_RATE_LIMIT", error_codes: ["GEMINI_RATE_LIMIT"],
+        }},
+      }));
+    });
+    assert.match(await popup.locator(".context-summary").innerText(), /sau 1 lượt gọi/);
+    assert.match(await popup.locator(".context-summary").innerText(), /đang giới hạn lượt gọi/);
+    await popup.evaluate(() => {
+      document.querySelector("#result").replaceChildren(renderContextSummary({
+        extraction_source: "llm", extracted: {}, qr: {}, checks: [],
+        harness: { execution_trace: [], ai_analysis: {
+          status: "USED", calls: 1, reason: "GROUNDED_MODEL_CONTEXT", error_codes: [],
+        }},
+      }));
+    });
+    assert.match(await popup.locator(".context-summary").innerText(), /Gemini đã bổ sung dữ kiện có căn cứ/);
+  });
+
+  await t.test("Gmail-like selected message excludes other page text and QR", async () => {
+    const mail = "https://mail.google.com/mail/u/0/";
+    await page.route(`${mail}**`, async (route) => {
+      const url = new URL(route.request().url());
+      const photo = photos.get(url.pathname.slice("/mail/u/0".length));
+      if (photo) return route.fulfill({ contentType: "image/png", body: photo });
+      await route.fulfill({ contentType: "text/html; charset=utf-8", body: `<div role="main">
+        <div>UNRELATED_MESSAGE_INBOX <img width="180" height="180" src="${mail}different.png"></div>
+        <article class="a3s"><p>Trường Demo UTE yêu cầu đóng học phí bằng VietQR.</p>
+        <iframe title="Message attachment" sandbox="" width="240" height="240"
+          srcdoc="&lt;img width='210' height='210' src='${dataUrl}'&gt;"></iframe></article>
+      </div>` });
+    });
+    try {
+      await page.goto(mail);
+      await page.frameLocator(".a3s iframe").locator("img").evaluate((image) => image.decode());
+      await page.bringToFront();
+      const result = await scan();
+      assert.equal(result.request.qr_raw_payload, vietqr, JSON.stringify({ text: result.text, logs: result.logs }));
+      assert.equal(result.request.browser_qr_status, "QR_RECOVERY_SUCCESS");
+      assert.equal(result.captures, 1);
+      assert.doesNotMatch(result.request.page_text, /UNRELATED_MESSAGE_INBOX/);
+    } finally {
+      await page.unrouteAll();
+    }
+  });
+
+  async function enterScenario(scenario) {
+    await page.goto(simulation);
+    await page.locator(".demo-scenario select").selectOption(scenario);
+    await page.locator('input[name="student_id"]').first().fill("SV001");
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    await page.locator('input[value="VNPAY"]').check();
+    await page.bringToFront();
+  }
+
+  async function scanBody() {
+    const response = popup.waitForResponse(`${api}/api/scan`);
+    const observed = await scan();
+    return { body: await (await response).json(), observed };
+  }
+
+  await t.test("journey detects changed student and invoice across simulated pages", async () => {
+    await enterScenario("journey");
+    await popup.locator("#journey-start").evaluate((button) => button.click());
+    await popup.getByText(/Đã bắt đầu hành trình/).waitFor({ state: "attached" });
+    const initial = await scanBody();
+    assert.equal(initial.body.journey?.consistency_status, "OBSERVED");
+    await page.getByRole("button", { name: "Thanh toán", exact: true }).click();
+    await page.locator('[data-ucar-payment-step="PAYMENT_GATEWAY_PAGE"]').waitFor();
+    const gateway = await scanBody();
+    assert.equal(gateway.body.status, "RED", JSON.stringify({
+      journey: gateway.body.journey, step: gateway.observed.request.journey?.step,
+      pageText: gateway.observed.request.page_text, initialText: initial.observed.request.page_text,
+    }));
+    assert.deepEqual(gateway.body.journey.mismatches, ["invoice_reference", "student_id"]);
+    await page.getByRole("link", { name: "Hiện mã QR" }).click();
+    await page.locator('img[src="/fixtures/SV002.png"]').waitFor();
+    const final = await scanBody();
+    assert.equal(final.body.status, "RED");
+    assert.equal(final.body.journey.consistency_status, "MISMATCH");
+    assert.match(final.observed.text, /Hành trình thanh toán/);
+    const anotherTab = await context.newPage();
+    try {
+      await anotherTab.goto(simulation);
+      await anotherTab.bringToFront();
+      assert.equal(await popup.evaluate(async () => getJourney(await activePageTab())), null);
+    } finally {
+      await anotherTab.close();
+      await page.bringToFront();
+    }
+    await popup.locator("#journey-clear").evaluate((button) => button.click());
+    await popup.getByText(/Đã xóa hành trình/).waitFor({ state: "attached" });
+    const cleared = await scanBody();
+    assert.equal(cleared.body.status, "GREEN");
+    assert.equal(cleared.body.journey, null);
+  });
+
+  await t.test("destination, illustration and isolated-frame recovery scenarios", async () => {
+    for (const [scenario, status] of [["destination", "RED"], ["unrelated", "YELLOW"], ["recovery", "GREEN"]]) {
+      await enterScenario(scenario);
+      await page.getByRole("button", { name: "Thanh toán", exact: true }).click();
+      await page.locator('[data-ucar-payment-step="QR_PAYMENT_PAGE"]').waitFor();
+      if (scenario === "recovery") {
+        await page.frameLocator("iframe[title='Ảnh QR mô phỏng trong khung cô lập']").locator("img").evaluate((image) => image.decode());
+      } else {
+        await page.locator(".qr-frame img").evaluate((image) => image.decode());
+      }
+      const { body, observed } = await scanBody();
+      assert.equal(body.status, status, JSON.stringify({
+        scenario, summary: body.summary, binding: body.harness?.qr_binding,
+        pageText: observed.request.page_text, qr: body.qr, browserStatus: observed.request.browser_qr_status,
+      }));
+      if (scenario === "unrelated") assert.equal(body.harness.qr_binding, "EXPLICITLY_UNRELATED");
+      if (scenario === "unrelated") {
+        assert.match(await popup.locator(".context-summary").innerText(), /Chưa đủ căn cứ liên kết/);
+      }
+      if (scenario === "recovery") {
+        assert.equal(body.harness.browser_qr_status, "QR_RECOVERY_SUCCESS");
+        assert.equal(observed.captures, 1);
+      }
+    }
+  });
+
+  await t.test("opt-in payment reminder stays local during repeated DOM updates", async () => {
+    await enterScenario("valid");
+    assert.equal(await page.getByText(/UCAR: hãy quét trang/).count(), 0);
+    const sendsBefore = await popup.evaluate(() => window.probe.requests.length);
+    await popup.locator("#guardian").evaluate((box) => box.click());
+    await page.getByText(/UCAR: hãy quét trang/).waitFor();
+    await page.evaluate(() => {
+      const main = document.querySelector("main");
+      for (let index = 0; index < 50; index++) main.append(document.createElement("span"));
+    });
+    assert.equal(await page.getByText(/UCAR: hãy quét trang/).count(), 1);
+    assert.equal(await popup.evaluate(() => window.probe.requests.length), sendsBefore);
+    await popup.locator("#guardian").evaluate((box) => box.click());
+    await page.getByText(/UCAR: hãy quét trang/).waitFor({ state: "detached" });
   });
 });

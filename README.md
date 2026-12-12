@@ -2,6 +2,8 @@
 
 Backend TrustGate cung cấp `POST /api/scan` để xác minh URL, văn bản học phí và ảnh VietQR. Xem [cách chạy demo và bàn giao DEV 3](docs/DEV_HANDOFF.md), [API contract](docs/api_contract.md) và [audit tích hợp](docs/INTEGRATION_AUDIT.md).
 
+**UCAR — Adaptive Evidence-Driven Payment Verification Harness** dùng cùng API và giao diện TrustGate. Xem [hướng dẫn demo Harness](docs/harness/DEMO_GUIDE.md), [kiến trúc](docs/harness/ARCHITECTURE.md) và [kiểm thử](docs/harness/TEST_REPORT.md).
+
 Khung nền tảng **Data-Centric Backend + AI Hybrid** (Python FastAPI + SQLite/SQLAlchemy + Pydantic + AI Cache/Offline Fallback + Frontend 3 tab Tailwind/Chart.js) cho đội 4 thành viên (**Tú · Uyên · Trâm · Linh**).
 
 ## Chạy nhanh 1-Click (Local Demo)
@@ -18,9 +20,12 @@ Khung nền tảng **Data-Centric Backend + AI Hybrid** (Python FastAPI + SQLite
 
    ```powershell
    .\.venv\Scripts\python.exe -m eval.check_gemini_live
+   .\.venv\Scripts\python.exe -m eval.check_gemini_live --pipeline both
    ```
 
 Bài kiểm tra dùng dữ liệu học phí mô phỏng. Kết quả `[PASS]` với `extraction_source=llm` xác nhận `/api/scan` đã dùng Gemini. Nếu khóa trống hoặc yêu cầu Gemini gặp lỗi, luồng quét dùng bộ trích xuất cục bộ và trả `extraction_source=fallback` khi có văn bản để phân tích.
+
+Mặc định script kiểm tra pipeline Harness. Tùy chọn `--pipeline both` kiểm tra lần lượt baseline và Harness với một lượt gọi model cho mỗi pipeline. Response Harness có `harness.ai_analysis` để giải thích Gemini đã dùng, chưa cấu hình, chuyển về cục bộ hoặc được bỏ qua khi đã đủ dữ kiện. Popup và Web App trình bày trạng thái này cùng kết quả phân tích ngữ cảnh.
 
 ## Phân vùng thư mục chống xung đột Git (3 máy code)
 * **Tú** (`feat/backend`): `backend/models.py`, `schemas.py`, `pipeline.py`, `main.py`, `docs/`, `tests/`
