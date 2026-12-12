@@ -22,6 +22,8 @@ from backend.database import get_db
 from backend.knowledge_base import load_universities
 from backend.models import AuditLog, IngestionJob, RecordItem
 from backend.pipeline import build_dashboard_summary, ingest_records, parse_csv_bytes
+from backend.qr_decoder import decode_qr
+from backend.scan_privacy import public_scan_response
 from backend.schemas import (
     DashboardSummaryResponse,
     DomainResult,
@@ -49,10 +51,11 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[origin.strip() for origin in os.getenv(
+        "TRUSTGATE_ALLOWED_ORIGINS", "http://127.0.0.1:8000,http://localhost:8000"
+    ).split(",") if origin.strip() and origin.strip() != "*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
 
@@ -94,6 +97,9 @@ def api_scan(
         fixtures = json.loads(MOCK_RESPONSES.read_text(encoding="utf-8"))
         return fixtures[mock]
 
+    qr = decode_qr(payload.qr_image_bytes)
+    if qr["status"] == "INVALID_IMAGE":
+        raise HTTPException(status_code=422, detail="QR image could not be processed")
     schools = load_universities()
     extraction = extract_payment_context(payload.page_text, schools)
     hostname = urlsplit(payload.url).hostname if payload.url else None
@@ -103,18 +109,19 @@ def api_scan(
         hostname = None
     result = verify_payment(
         {"url": payload.url, "hostname": hostname}, extraction.context, payload.qr_image_bytes,
-        same_payment_request=payload.qr_image_bytes is not None and extraction.same_payment_request,
+        same_payment_request=qr["status"] == "DECODED" and extraction.same_payment_request,
+        allow_identifier_pairing=qr["status"] == "DECODED" and extraction.allow_identifier_pairing,
+        allow_dynamic=os.getenv("TRUSTGATE_ENABLE_DYNAMIC_QR") == "1",
+        decoded_qr=qr,
         read_official_guidance=True,
     )
-    if result["qr"]["status"] == "INVALID_IMAGE":
-        raise HTTPException(status_code=422, detail="QR image could not be processed")
     page_status = next(check["status"] for check in result["checks"] if check["code"] == "PAGE_DOMAIN")
-    return ScanResponse.model_validate({
+    return public_scan_response(ScanResponse.model_validate({
         **result,
         "domain": DomainResult(url=payload.url, hostname=hostname, status="MATCH" if page_status == "PASS" else page_status),
         "extraction_source": extraction.source,
         "processing_time_ms": round((perf_counter() - started_at) * 1000),
-    })
+    }))
 
 
 def serialize_item(item: RecordItem) -> RecordItemResponse:

@@ -22,6 +22,12 @@ TUITION = re.compile(
 )
 BANK = re.compile(r"\bngân\s+hàng\s*[:：]\s*([^\r\n,;.!?]{2,80})", re.I)
 RECIPIENT = re.compile(r"\b(?:người\s+nhận|người\s+thụ\s+hưởng|chủ\s+tài\s+khoản)\s*[:：]\s*([^\r\n,;.!?]{2,100})", re.I)
+LOCAL_REFERENCES = {
+    "student_id": re.compile(r"\b(?:MSSV|MSV|mã\s+sinh\s+viên)\s*[:：]?\s*([A-Z0-9][A-Z0-9_-]{2,39})(?![\w-])", re.I),
+    "invoice_reference": re.compile(r"\b(?:mã\s+)?hóa\s+đơn\s*[:：]?\s*([A-Z0-9][A-Z0-9_-]{2,39})(?![\w-])", re.I),
+    "payment_reference": re.compile(r"\b(?:mã|số)\s+tham\s+chiếu(?:\s+thanh\s+toán)?\s*[:：]?\s*([A-Z0-9][A-Z0-9_-]{2,39})(?![\w-])", re.I),
+    "description": re.compile(r"\bnội\s+dung\s+chuyển\s+khoản\s*[:：]\s*([^\r\n,;.!?]{1,120})", re.I),
+}
 METHODS = {
     "VIETQR": re.compile(r"\bViet\s*QR\b", re.I),
     "BANK_TRANSFER": re.compile(r"\bchuyển\s+khoản(?:\s+thủ\s+công|\s+trực\s+tiếp)?\b", re.I),
@@ -41,6 +47,16 @@ TEXT_QUOTE_PATTERNS = {
 MULTIPLE_PAYMENTS = re.compile(r"\b(?:hai|ba|bốn|nhiều|[2-9][0-9]*)\s+khoản\s+(?:thu|học\s+phí)\b", re.I)
 PAYMENT_PERIOD = re.compile(r"\b(?:học\s+kỳ|đợt)\s+([0-9]+|i{1,3})\b", re.I)
 PAYMENT_QR = re.compile(r"\b(?:viet\s*qr|qr)\b", re.I)
+PAYMENT_INSTRUCTION = re.compile(r"\b(?:bằng|qua|quét|sử\s+dụng|theo)\b", re.I)
+QR_UNRELATED = re.compile(
+    r"\b(?:viet\s*qr|qr)\b[^.!?;\n]{0,160}\b(?:chi\s+(?:dung|de)\s+minh\s+hoa|minh\s+hoa|mau|dung\s+thu|"
+    r"(?:bieu\s+mau|giao\s+dich|sinh\s+vien|hoa\s+don|khoan\s+thu|khoan\s+thanh\s+toan)\s+khac|"
+    r"khong\s+(?:lien\s+quan|thuoc|danh\s+cho|dung))\b|"
+    r"\b(?:khong\s+(?:dung|quet|su\s+dung)(?:\s+(?:anh|ma))?|(?:vi\s+du|minh\s+hoa)\s+(?:dung|ve))"
+    r"\s+(?:viet\s*qr|qr)\b|"
+    r"\b(?:hai|ba|bon|nhieu|(?:[2-9]|[1-9][0-9]+))\s+(?:ma\s+)?(?:viet\s*qr|qr)\b",
+    re.I,
+)
 
 Claim = str | int
 Claims = dict[str, dict[Claim, str]]
@@ -51,13 +67,18 @@ class Extraction:
     context: PaymentContext
     source: Literal["llm", "fallback"] | None
     same_payment_request: bool = False
+    allow_identifier_pairing: bool = False
 
 
 def _page_claims(text: str) -> Claims:
+    patterns = {"account": ACCOUNT, "bank_bin": BIN, "bank": BANK, "recipient": RECIPIENT, **LOCAL_REFERENCES}
     claims = {
         field: {match[1].strip(): match[0] for match in pattern.finditer(text)}
-        for field, pattern in (("account", ACCOUNT), ("bank_bin", BIN), ("bank", BANK), ("recipient", RECIPIENT))
+        for field, pattern in patterns.items()
     }
+    for field, pattern in TEXT_QUOTE_PATTERNS.items():
+        if not claims[field]:
+            claims[field] = {match[1].strip(): match[0] for match in pattern.finditer(text)}
     claims["amount"] = {
         int(re.sub(r"[^0-9]", "", match[1])): match[0]
         for match in AMOUNT.finditer(text) if len(re.sub(r"[^0-9]", "", match[1])) <= 15
@@ -125,14 +146,26 @@ def _guard_claims(raw: dict, text: str, deterministic: Claims) -> dict[str, tupl
     return grounded
 
 
+def _provider_context(claims: Claims, mentions: dict[str, tuple[University, str]]) -> str:
+    # Only local matches of fixed tuition phrases and known school aliases leave the process.
+    phrases = [next(iter(mentions.values()))[1]] if len(mentions) == 1 else []
+    for field in ("action", "purpose", "method", "payment_flow"):
+        phrases.extend(claims.get(field, {}).values())
+    return "\n".join(dict.fromkeys(phrases))[:512]
+
+
 def extract_payment_context(page_text: str | None, schools: list[University]) -> Extraction:
     if not page_text or not page_text.strip():
         return Extraction(PaymentContext(), None)
 
     deterministic = _page_claims(page_text)
     mentions = _school_mentions(page_text, schools)
-    raw = extract_with_gemini(page_text)
-    grounded = _guard_claims(raw, page_text, deterministic) if raw else {}
+    try:
+        provider_text = _provider_context(deterministic, mentions)
+    except Exception:  # Keep raw content local if minimization fails.
+        provider_text = ""
+    raw = extract_with_gemini(provider_text) if provider_text else None
+    grounded = _guard_claims(raw, provider_text, deterministic) if raw else {}
     values = {}
     quotes = {}
     used_llm = False
@@ -169,13 +202,17 @@ def extract_payment_context(page_text: str | None, schools: list[University]) ->
         passage for passage in re.split(r"(?<=[.!?])\s+|\n\s*\n", page_text)
         if TUITION.search(passage)
     ]
-    # Pair only a single explicit tuition request that mentions QR. Ambiguous
-    # amounts and accounts require a more specific selection from the client.
-    paired = bool(
+    unambiguous = bool(
         context.action and context.method and len(tuition_passages) == 1
         and len(TUITION.findall(tuition_passages[0])) == 1
-        and PAYMENT_QR.search(tuition_passages[0]) and METHODS[context.method].search(tuition_passages[0])
         and not MULTIPLE_PAYMENTS.search(page_text) and len(period_labels) <= 1
-        and all(len(deterministic.get(field, {})) <= 1 for field in ("account", "amount", "bank_bin"))
+        and not QR_UNRELATED.search(_fold_name(page_text))
+        and all(len(deterministic.get(field, {})) <= 1 for field in ("account", "amount", "bank_bin", *LOCAL_REFERENCES))
     )
-    return Extraction(context, "llm" if used_llm else "fallback", paired)
+    paired = False
+    if unambiguous:
+        passage = tuition_passages[0]
+        instruction = passage[TUITION.search(passage).end():]
+        paired = bool(PAYMENT_INSTRUCTION.search(instruction) and PAYMENT_QR.search(instruction)
+                      and METHODS[context.method].search(instruction))
+    return Extraction(context, "llm" if used_llm else "fallback", paired, unambiguous)

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend import llm_provider
 from backend.main import app
+from backend.scan_privacy import REDACTED
 from eval.scan_contract import read_fixture
 
 client = TestClient(app)
@@ -35,17 +36,18 @@ def gemini_response(text):
     }]})
 
 
-def test_llm_extracts_grounded_recipient_and_preserves_account(monkeypatch):
+def test_llm_verifies_public_tuition_context_and_masks_private_fields(monkeypatch):
     def reply(request):
         assert request.url.path == "/v1beta/models/test-model:generateContent"
         assert request.headers["x-goog-api-key"] == "test-key"
         assert not request.url.query
         body = json.loads(request.content)
-        assert body["contents"] == [{"role": "user", "parts": [{"text": PAGE_TEXT}]}]
+        safe_text = body["contents"][0]["parts"][0]["text"]
+        assert safe_text == "đóng học phí\nVietQR"
         assert body["generationConfig"]["responseMimeType"] == "application/json"
         return gemini_response(json.dumps({
-            "recipient": "Phòng Tài chính",
-            "evidence_quotes": {"recipient": "Bên thụ hưởng là Phòng Tài chính"},
+            "action": "PAY_TUITION",
+            "evidence_quotes": {"action": "đóng học phí"},
         }))
 
     mock_gemini(monkeypatch, reply)
@@ -53,8 +55,8 @@ def test_llm_extracts_grounded_recipient_and_preserves_account(monkeypatch):
     assert response.status_code == 200
     result = response.json()
     assert result["extraction_source"] == "llm"
-    assert result["extracted"]["recipient"] == "Phòng Tài chính"
-    assert result["extracted"]["account"] == "0012345678"
+    assert result["extracted"]["recipient"] == REDACTED
+    assert result["extracted"]["account"] == REDACTED
     assert result["extracted"]["amount"] == 12_500_000
     assert result["status"] == "YELLOW"
 
@@ -76,9 +78,10 @@ def test_grounding_rejects_wrong_values_quoted_from_page(monkeypatch):
     assert response.status_code == 200
     result = response.json()
     assert result["extraction_source"] == "fallback"
-    assert result["extracted"]["account"] == "0012345678"
+    assert result["extracted"]["account"] == REDACTED
     assert result["extracted"]["amount"] == 12_500_000
-    assert result["extracted"]["recipient"] is None
+    assert result["extracted"]["recipient"] == REDACTED
+    assert "Tài khoản giả" not in response.text
     assert result["status"] == "YELLOW"
 
 
@@ -96,7 +99,7 @@ def test_provider_failures_use_local_extraction(monkeypatch, problem):
     assert response.status_code == 200
     result = response.json()
     assert result["extraction_source"] == "fallback"
-    assert result["extracted"]["account"] == "0012345678"
+    assert result["extracted"]["account"] == REDACTED
 
 
 def test_url_only_skips_provider(monkeypatch):

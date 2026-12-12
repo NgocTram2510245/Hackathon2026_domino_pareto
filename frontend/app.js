@@ -5,6 +5,12 @@ const API_BASE = ""; // Mac dinh cung host http://localhost:8000
 
 let riskChartInstance = null;
 
+function escapeText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
 function showBanner(msg, isError = false) {
   const el = document.getElementById("statusBanner");
   el.textContent = msg;
@@ -50,7 +56,7 @@ function renderIngestResult(job) {
     errBox.innerHTML = `<div class="text-xs text-emerald-400">✅ Không phát hiện dòng lỗi hay trùng lặp.</div>`;
   } else {
     errBox.innerHTML = `<div class="text-xs font-bold text-amber-300 mb-1">Chi tiết dòng bị chặn/loại (không làm crash hệ thống):</div>` +
-      job.errors.map(e => `<div class="text-xs p-2 rounded bg-slate-900 border border-slate-700 mb-1">Dòng #${e.row_index} (${e.source_key || "trống"}): <span class="text-red-300">${e.reason}</span></div>`).join("");
+      job.errors.map(e => `<div class="text-xs p-2 rounded bg-slate-900 border border-slate-700 mb-1">Dòng #${e.row_index} (${escapeText(e.source_key || "trống")}): <span class="text-red-300">${escapeText(e.reason)}</span></div>`).join("");
   }
 }
 
@@ -94,18 +100,18 @@ function showDetail(item) {
   document.getElementById("detailBox").innerHTML = `
     <div class="space-y-2">
       <div class="flex justify-between items-center">
-        <span class="font-bold text-sky-300">${item.source_key} — ${item.title}</span>
+        <span class="font-bold text-sky-300">${escapeText(item.source_key)} — ${escapeText(item.title)}</span>
         ${levelBadge(item.risk_level)}
       </div>
       <div class="text-xs text-slate-400">Chỉ số A: <b>${item.metric_a}</b> · Chỉ số B: <b>${item.metric_b}</b> · Điểm: <b>${item.risk_score}/100</b> · Nguồn AI: <code class="text-emerald-300">${item.ai_source}</code></div>
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs">
         <div class="font-bold text-amber-300 mb-1">Bằng chứng Rules/SQL:</div>
-        <div>${item.rule_reasons.length ? item.rule_reasons.join(" · ") : "Không có cờ cảnh báo."}</div>
+        <div>${item.rule_reasons.length ? escapeText(item.rule_reasons.join(" · ")) : "Không có cờ cảnh báo."}</div>
       </div>
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs">
         <div class="font-bold text-sky-300 mb-1">Tóm tắt &amp; Khuyến nghị:</div>
-        <div class="mb-1">${item.ai_summary}</div>
-        <div class="text-emerald-300">👉 ${item.ai_recommendation}</div>
+        <div class="mb-1">${escapeText(item.ai_summary)}</div>
+        <div class="text-emerald-300">👉 ${escapeText(item.ai_recommendation)}</div>
       </div>
     </div>`;
 }
@@ -133,9 +139,9 @@ async function loadDashboard() {
     } else {
       tbody.innerHTML = items.map((it, idx) => `
         <tr onclick="window._pickItem(${idx})" class="border-b border-slate-800 hover:bg-slate-800/70 cursor-pointer">
-          <td class="py-2 px-2 font-mono text-sky-300">${it.source_key}</td>
-          <td class="py-2 px-2">${it.title}</td>
-          <td class="py-2 px-2 text-slate-400">${it.category}</td>
+          <td class="py-2 px-2 font-mono text-sky-300">${escapeText(it.source_key)}</td>
+          <td class="py-2 px-2">${escapeText(it.title)}</td>
+          <td class="py-2 px-2 text-slate-400">${escapeText(it.category)}</td>
           <td class="py-2 px-2 font-bold">${it.risk_score}</td>
           <td class="py-2 px-2">${levelBadge(it.risk_level)}</td>
           <td class="py-2 px-2 font-mono text-slate-400">${it.ai_source}</td>
@@ -173,10 +179,10 @@ async function loadAudit() {
     const jobs = await jRes.json();
     const audits = await aRes.json();
     document.getElementById("jobsList").innerHTML = jobs.length
-      ? jobs.map(j => `<div class="p-2 rounded bg-slate-900 border border-slate-700"><b>Job #${j.job_id}</b> (${j.source_name}) — Tổng: ${j.total_rows} | Sạch: <span class="text-emerald-400">${j.valid_rows}</span> | Trùng: <span class="text-amber-300">${j.duplicate_rows}</span> | Lỗi: <span class="text-red-400">${j.invalid_rows}</span></div>`).join("")
+      ? jobs.map(j => `<div class="p-2 rounded bg-slate-900 border border-slate-700"><b>Job #${j.job_id}</b> (${escapeText(j.source_name)}) — Tổng: ${j.total_rows} | Sạch: <span class="text-emerald-400">${j.valid_rows}</span> | Trùng: <span class="text-amber-300">${j.duplicate_rows}</span> | Lỗi: <span class="text-red-400">${j.invalid_rows}</span></div>`).join("")
       : `<div class="text-slate-400">Chưa có job nào.</div>`;
     document.getElementById("auditList").innerHTML = audits.length
-      ? audits.map(a => `<div>[${a.created_at}] <b>${a.action}</b> (${a.entity_ref}) → ${a.detail}</div>`).join("")
+      ? audits.map(a => `<div>[${escapeText(a.created_at)}] <b>${escapeText(a.action)}</b> (${escapeText(a.entity_ref)}) → ${escapeText(a.detail)}</div>`).join("")
       : `<div class="text-slate-400">Chưa có audit log.</div>`;
   } catch {}
 }

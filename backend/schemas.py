@@ -122,6 +122,10 @@ class PaymentContext(BaseModel):
     account: str | None = None
     bank: str | None = None
     bank_bin: str | None = None
+    student_id: str | None = Field(default=None, max_length=40)
+    invoice_reference: str | None = Field(default=None, max_length=40)
+    payment_reference: str | None = Field(default=None, max_length=40)
+    description: str | None = Field(default=None, max_length=120)
     payment_flow: Literal["DIRECT_OUTSIDE_PORTAL"] | None = None
     evidence_quotes: dict[str, str] = Field(default_factory=dict)
 
@@ -138,6 +142,11 @@ class QRResult(BaseModel):
     bank_bin: str | None = None
     amount: int | None = Field(default=None, ge=0)
     crc_valid: bool | None = None
+    initiation_method: Literal["11", "12"] | None = None
+    student_id: str | None = None
+    invoice_reference: str | None = None
+    payment_reference: str | None = None
+    description: str | None = None
     url: str | None = None
     reason: str | None = None
 
