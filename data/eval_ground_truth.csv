@@ -1,0 +1,8 @@
+source_key,title,category,metric_a,metric_b,raw_note,expected_status,expected_level
+EV-001,Hồ sơ ổn định 1,Nhóm 1,88,15,Bình thường,VALID,LOW
+EV-002,Hồ sơ ổn định 2,Nhóm 1,80,20,Tốt,VALID,LOW
+EV-003,Hồ sơ theo dõi 1,Nhóm 2,58,50,Cần lưu ý,VALID,MEDIUM
+EV-004,Hồ sơ nguy cơ 1,Nhóm 2,30,80,Nguy cơ cao cần xử lý khẩn,VALID,HIGH
+EV-005,Hồ sơ nguy cơ 2,Nhóm 3,35,72,Chậm liên tiếp,VALID,HIGH
+EV-004,Hồ sơ trùng lặp để test lọc trùng,Nhóm 2,30,80,Trùng,DUPLICATE,
+EV-006,Hồ sơ bẩn sai phạm vi điểm,Nhóm 1,-10,50,Lỗi âm,INVALID,
