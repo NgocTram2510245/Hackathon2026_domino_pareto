@@ -1,0 +1,13 @@
+{
+  "url": "http://school.localhost/tuition",
+  "page_text": "Trường Đại học Demo yêu cầu đóng học phí qua cổng thanh toán của đối tác.",
+  "extracted": {
+    "university_id": "DEMO", "university_name": "Trường Đại học Demo",
+    "action": "PAY_TUITION", "purpose": "TUITION", "method": "PAYMENT_URL",
+    "same_payment_request": true,
+    "evidence_quotes": {
+      "university_name": "Trường Đại học Demo", "action": "yêu cầu đóng học phí",
+      "purpose": "học phí", "method": "qua cổng thanh toán của đối tác"
+    }
+  }
+}

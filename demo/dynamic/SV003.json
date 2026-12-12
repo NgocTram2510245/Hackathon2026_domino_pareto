@@ -1,0 +1,27 @@
+{
+  "url": "http://portal.demo-ute.localhost/tuition",
+  "page_text": "Trường Demo UTE. Yêu cầu đóng học phí. VietQR. 14800000 VND. MSSV SV003. Hóa đơn INV-SV003. BIN 000000.",
+  "extracted": {
+    "university_id": "DEMO-UTE",
+    "university_name": "Trường Demo UTE",
+    "action": "PAY_TUITION",
+    "purpose": "TUITION",
+    "method": "VIETQR",
+    "student_id": "SV003",
+    "invoice_reference": "INV-SV003",
+    "amount": 14800000,
+    "bank_bin": "000000",
+    "account": null,
+    "evidence_quotes": {
+      "university_name": "Trường Demo UTE",
+      "action": "Yêu cầu đóng học phí",
+      "purpose": "học phí",
+      "method": "VietQR",
+      "amount": "14800000 VND",
+      "student_id": "MSSV SV003",
+      "invoice_reference": "Hóa đơn INV-SV003",
+      "bank_bin": "BIN 000000"
+    },
+    "same_payment_request": true
+  }
+}

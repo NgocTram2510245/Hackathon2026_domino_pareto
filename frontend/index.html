@@ -1,111 +1,113 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hackathon HCMUTE 2026 — Data-Centric Platform Starter</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <style>
-    body { background: #0f172a; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; }
-    .tab-active { background: #2563eb !important; color: #fff !important; }
-  </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrustGate AI — Kiểm tra trước khi đóng học phí</title>
+  <meta name="description" content="Đối chiếu trang web, nội dung và mã QR đóng học phí với nguồn chính thức trước khi chuyển tiền.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
 </head>
-<body class="min-h-screen">
-  <div class="max-w-6xl mx-auto p-4 md:p-6">
-    <!-- Header -->
-    <header class="card p-4 mb-4 flex flex-wrap gap-3 items-center justify-between">
-      <div>
-        <h1 class="text-xl font-bold text-sky-400">⚡ Data-Centric Analytics Platform (Starter Kit)</h1>
-        <p class="text-xs text-slate-400">Ingestion → Validation/Deduplication → SQLite Schema → Hybrid Scoring + AI Cache/Fallback</p>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="TrustGate AI — trang chủ">
+        <img src="/static/favicon.svg" alt="" width="28" height="28">
+        <span>TrustGate <strong>AI</strong></span>
+      </a>
+      <div class="topbar-meta">
+        <a class="link-muted" href="/demo/">Trang demo</a>
+        <a class="link-muted" href="/docs" target="_blank" rel="noopener">API docs</a>
+        <span id="api-status" class="pill pill-muted" role="status">Đang kết nối…</span>
       </div>
-      <div class="flex flex-wrap gap-2 items-center">
-        <span id="healthBadge" class="text-xs px-3 py-1 rounded-full bg-slate-800 border border-slate-600 text-slate-300">Đang kiểm tra API...</span>
-        <a href="/docs" target="_blank" class="text-xs px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 font-semibold">📘 Swagger /docs</a>
-      </div>
-    </header>
+    </div>
+  </header>
 
-    <!-- Tabs -->
-    <nav class="flex flex-wrap gap-2 mb-4">
-      <button onclick="switchTab('ingest')" id="btn-ingest" class="tab-active px-4 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700">1. Nạp &amp; Kiểm tra Dữ liệu</button>
-      <button onclick="switchTab('dashboard')" id="btn-dashboard" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700">2. Dashboard Phân tích</button>
-      <button onclick="switchTab('audit')" id="btn-audit" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700">3. Nhật ký &amp; Chi tiết Job</button>
-    </nav>
-
-    <!-- Status Banner -->
-    <div id="statusBanner" class="hidden mb-4 p-3 rounded-xl text-sm font-semibold"></div>
-
-    <!-- TAB 1: INGEST -->
-    <section id="tab-ingest" class="space-y-4">
-      <div class="card p-5">
-        <h2 class="text-base font-bold mb-2">Nạp dữ liệu vào Data Pipeline (tự lọc dòng bẩn &amp; chặn trùng)</h2>
-        <p class="text-xs text-slate-400 mb-4">Khi demo 3 phút trước BGK, bấm nút <b>"Nạp nhanh Bộ Dữ Liệu Demo"</b> hoặc tải lên file <code class="text-sky-300">.csv</code> mới của đội.</p>
-        <div class="flex flex-wrap gap-3 items-center">
-          <button onclick="ingestDemo()" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-sm">🚀 Nạp nhanh Bộ Dữ Liệu Demo (1-Click)</button>
-          <input type="file" id="csvFile" accept=".csv" class="text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white hover:file:bg-slate-600" />
-          <button onclick="uploadCsv()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm">📤 Tải lên CSV</button>
-        </div>
-      </div>
-
-      <div id="ingestResultCard" class="card p-5 hidden">
-        <h3 class="text-base font-bold mb-3">📊 Báo cáo Chất lượng Dữ liệu (Job gần nhất)</h3>
-        <div id="ingestStats" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4"></div>
-        <div id="ingestErrors"></div>
-      </div>
+  <main class="page">
+    <section class="intro">
+      <p class="eyebrow">Kiểm tra yêu cầu đóng học phí</p>
+      <h1>Kiểm tra trước khi chuyển tiền.</h1>
+      <p class="lead">TrustGate đối chiếu <b>tên miền</b>, <b>nội dung yêu cầu</b> và <b>đích chuyển tiền trong mã QR</b> với nguồn đối chứng, rồi trả về kết luận kèm bằng chứng.</p>
     </section>
 
-    <!-- TAB 2: DASHBOARD -->
-    <section id="tab-dashboard" class="hidden space-y-4">
-      <div id="kpiGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+    <div class="layout">
+      <section class="card form-card" aria-labelledby="form-title">
+        <h2 id="form-title" class="card-title">Thông tin cần kiểm tra</h2>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="card p-4">
-          <h3 class="text-sm font-bold mb-2 text-slate-300">Phân bố Mức rủi ro / Ưu tiên</h3>
-          <canvas id="riskChart" height="180"></canvas>
+        <div class="demo-cases" aria-label="Kịch bản demo">
+          <span class="demo-label">Chạy thử kịch bản demo:</span>
+          <div class="demo-buttons">
+            <button type="button" class="chip" data-case="valid">Hợp lệ</button>
+            <button type="button" class="chip" data-case="fake">Tên miền giả</button>
+            <button type="button" class="chip" data-case="wow">QR bị tráo</button>
+            <button type="button" class="chip" data-case="unknown">Đối tác lạ</button>
+          </div>
         </div>
-        <div class="card p-4">
-          <h3 class="text-sm font-bold mb-2 text-slate-300">Chi tiết bản ghi đang chọn (Hybrid Rules + AI)</h3>
-          <div id="detailBox" class="text-sm text-slate-300">Bấm vào 1 dòng trong bảng bên dưới để xem lý do chấm điểm &amp; khuyến nghị AI.</div>
-        </div>
-      </div>
 
-      <div class="card p-4 overflow-x-auto">
-        <div class="flex justify-between items-center mb-3">
-          <h3 class="text-sm font-bold text-slate-200">Danh sách bản ghi đã chuẩn hóa (xếp theo điểm ưu tiên giảm dần)</h3>
-          <button onclick="loadDashboard()" class="text-xs px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600">🔄 Làm mới</button>
-        </div>
-        <table class="w-full text-left text-xs border-collapse">
-          <thead>
-            <tr class="border-b border-slate-700 text-slate-400">
-              <th class="py-2 px-2">Mã</th>
-              <th class="py-2 px-2">Tiêu đề</th>
-              <th class="py-2 px-2">Nhóm</th>
-              <th class="py-2 px-2">Điểm</th>
-              <th class="py-2 px-2">Mức</th>
-              <th class="py-2 px-2">Nguồn AI</th>
-            </tr>
-          </thead>
-          <tbody id="itemsTableBody"></tbody>
-        </table>
-      </div>
-    </section>
+        <form id="scan-form" novalidate>
+          <div class="field">
+            <label for="url">Đường dẫn trang thanh toán <span class="optional">(nếu có)</span></label>
+            <input id="url" name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+                   placeholder="https://..." maxlength="2048" aria-describedby="url-error">
+            <p id="url-error" class="field-error" hidden></p>
+          </div>
 
-    <!-- TAB 3: AUDIT & JOBS -->
-    <section id="tab-audit" class="hidden space-y-4">
-      <div class="card p-4">
-        <div class="flex justify-between items-center mb-2">
-          <h3 class="text-sm font-bold">Lịch sử Ingestion Jobs</h3>
-          <button onclick="loadAudit()" class="text-xs px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600">🔄 Làm mới</button>
+          <div class="field">
+            <div class="label-row">
+              <label for="page-text">Nội dung trên trang / tin nhắn</label>
+              <span id="text-count" class="counter" aria-live="polite">0/10.000</span>
+            </div>
+            <textarea id="page-text" name="page_text" rows="7" maxlength="10000"
+                      placeholder="Dán nội dung thông báo đóng học phí: tên trường, số tiền, số tài khoản, BIN..."></textarea>
+          </div>
+
+          <div class="field">
+            <span class="label" id="qr-label">Ảnh mã QR thanh toán <span class="optional">(PNG/JPEG, tối đa 3 MB)</span></span>
+            <label id="dropzone" class="dropzone" for="qr-file" aria-labelledby="qr-label">
+              <input id="qr-file" type="file" accept="image/png,image/jpeg" class="visually-hidden">
+              <span class="dropzone-icon" aria-hidden="true">⇪</span>
+              <span><b>Chọn ảnh</b>, kéo thả vào đây hoặc dán (Ctrl+V)</span>
+              <span class="hint">Ảnh chụp màn hình cũng được: hệ thống tự tìm mã QR.</span>
+            </label>
+            <div id="qr-preview" class="qr-preview" hidden>
+              <img id="qr-image" alt="Ảnh QR đã chọn">
+              <div class="qr-preview-info">
+                <span id="qr-name" class="qr-name"></span>
+                <span id="qr-meta" class="hint"></span>
+                <button type="button" id="qr-remove" class="btn-link">Bỏ ảnh</button>
+              </div>
+            </div>
+            <p id="qr-error" class="field-error" hidden></p>
+          </div>
+
+          <div class="actions">
+            <button type="submit" id="scan-submit" class="btn btn-primary">Kiểm tra thanh toán</button>
+            <button type="button" id="clear-form" class="btn btn-ghost">Xóa</button>
+          </div>
+          <p class="privacy-note">Chỉ gửi tới máy chủ TrustGate đang chạy trên máy này. Không cần đăng nhập, không lưu lịch sử.</p>
+        </form>
+      </section>
+
+      <section class="results" aria-labelledby="results-title">
+        <h2 id="results-title" class="visually-hidden">Kết quả kiểm tra</h2>
+        <div id="result" aria-live="polite">
+          <div class="card empty-state">
+            <h3>Kết quả sẽ hiển thị ở đây</h3>
+            <ol class="steps">
+              <li><b>Tên miền</b>: trang có thuộc trường hoặc kênh được công bố?</li>
+              <li><b>Yêu cầu</b>: AI trích xuất trường, số tiền, tài khoản từ nội dung.</li>
+              <li><b>Mã QR</b>: giải mã đích chuyển tiền thật sự (tài khoản, BIN, số tiền).</li>
+              <li><b>Bằng chứng</b>: đối chiếu với nguồn chính thức, kết luận RED / YELLOW / GREEN.</li>
+            </ol>
+          </div>
         </div>
-        <div id="jobsList" class="space-y-2 text-xs"></div>
-      </div>
-      <div class="card p-4">
-        <h3 class="text-sm font-bold mb-2">Audit Logs (Nhật ký truy vết dữ liệu)</h3>
-        <div id="auditList" class="space-y-1 text-xs font-mono text-slate-300"></div>
-      </div>
-    </section>
-  </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    TrustGate AI · Hackathon HCMUTE 2026 · Domino Pareto — Kết quả hỗ trợ ra quyết định, luôn xác nhận lại qua kênh chính thức của trường.
+  </footer>
 
   <script src="/static/app.js"></script>
 </body>

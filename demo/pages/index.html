@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trang demo — TrustGate AI</title>
+  <link rel="stylesheet" href="/demo/demo.css">
+</head>
+<body>
+  <div class="demo-ribbon"><b>DEMO</b> · Các trang dưới đây là mô phỏng chạy trên máy này, chỉ dùng để thử TrustGate AI.</div>
+  <div class="index">
+    <h1>Kịch bản demo TrustGate AI</h1>
+    <p>Tên miền <code>*.localhost</code> tự trỏ về máy này, nên mỗi kịch bản có “tên miền” riêng mà không cần cấu hình gì.</p>
+    <table>
+      <thead><tr><th>#</th><th>Kịch bản</th><th>Trang</th><th>Kết quả mong đợi</th></tr></thead>
+      <tbody id="cases">
+        <tr><td>1</td><td>Trang chính thức, QR đúng tài khoản</td><td><a data-host="school" href="valid.html">valid.html</a></td><td><span class="badge badge-GREEN">GREEN</span></td></tr>
+        <tr><td>2</td><td>Tên miền mạo danh, thúc giục chuyển tiền</td><td><a data-host="impostor" href="fake-domain.html">fake-domain.html</a></td><td><span class="badge badge-RED">RED</span> tên miền mạo danh</td></tr>
+        <tr><td>3</td><td>Trang chính thức nhưng QR bị tráo (cùng số tiền, khác tài khoản)</td><td><a data-host="school" href="qr-mismatch.html">qr-mismatch.html</a></td><td><span class="badge badge-RED">RED</span> QR_ACCOUNT_MISMATCH</td></tr>
+        <tr><td>4</td><td>Đối tác thu hộ chưa có trong danh mục</td><td><a data-host="unknown" href="unknown.html">unknown.html</a></td><td><span class="badge badge-YELLOW">YELLOW</span> cần xác minh</td></tr>
+      </tbody>
+    </table>
+    <ol class="steps">
+      <li>Mở một trang ở bảng trên (đường dẫn đã gắn đúng tên miền của kịch bản).</li>
+      <li>Bấm biểu tượng <b>TrustGate AI</b> trên thanh công cụ Chrome → <b>Quét trang này</b>.</li>
+      <li>Hoặc mở <a id="webapp" href="/">Web App</a> và bấm các nút “Chạy thử kịch bản demo”.</li>
+    </ol>
+  </div>
+  <script>
+    // Point each link at its scenario host on the current port, e.g. http://school.localhost:8000/demo/valid.html
+    const port = location.port ? ":" + location.port : "";
+    document.querySelectorAll("a[data-host]").forEach((link) => {
+      const page = link.getAttribute("href");
+      link.href = "http://" + link.dataset.host + ".localhost" + port + "/demo/" + page;
+      link.textContent = link.href;
+    });
+    document.getElementById("webapp").href = "http://127.0.0.1" + port + "/";
+  </script>
+</body>
+</html>

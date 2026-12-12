@@ -1,0 +1,65 @@
+:root {
+  --ink: #0f172a; --ink-2: #334155; --muted: #64748b; --line: #e2e8f0;
+  --brand: #1d4ed8; --brand-ink: #1e3a8a;
+  --red: #b42318; --red-bg: #fef3f2; --red-line: #fecdca;
+  --amber: #b54708; --amber-bg: #fffaeb; --amber-line: #fedf89;
+  --green: #067647; --green-bg: #ecfdf3; --green-line: #abefc6;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { width: 380px; margin: 0; font: 14px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color: var(--ink); background: #fff; }
+.head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.head-title { font-size: 15px; line-height: 1.2; }
+.head-title b { color: var(--brand); }
+.head-title small { display: block; color: var(--muted); font-size: 12px; }
+.dot { margin-left: auto; width: 10px; height: 10px; border-radius: 50%; background: #cbd5e1; }
+.dot.ok { background: #12b76a; }
+.dot.bad { background: #f04438; }
+
+.view { padding: 14px; }
+.intro { margin: 0 0 12px; color: var(--ink-2); }
+.privacy { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.btn { border: 1px solid transparent; border-radius: 8px; padding: 9px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+.btn-primary { width: 100%; background: var(--brand); color: #fff; }
+.btn-primary:hover { background: var(--brand-ink); }
+.btn-ghost { background: #fff; border-color: #cbd5e1; color: var(--ink-2); white-space: nowrap; }
+.btn-ghost:hover { background: #f1f5f9; }
+.row { display: flex; gap: 8px; margin-top: 12px; }
+.row .btn-primary { flex: 1; width: auto; }
+:focus-visible { outline: 3px solid rgba(29, 78, 216, .45); outline-offset: 2px; }
+
+.loading { display: flex; align-items: center; gap: 12px; padding: 10px 0; color: var(--ink-2); }
+.spinner { width: 24px; height: 24px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--brand); animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.verdict { border: 1px solid; border-left-width: 5px; border-radius: 10px; padding: 12px; }
+.verdict-RED { background: var(--red-bg); border-color: var(--red-line); border-left-color: var(--red); }
+.verdict-YELLOW { background: var(--amber-bg); border-color: var(--amber-line); border-left-color: var(--amber); }
+.verdict-GREEN { background: var(--green-bg); border-color: var(--green-line); border-left-color: var(--green); }
+.verdict-status { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; }
+.verdict-RED .verdict-status { color: var(--red); }
+.verdict-YELLOW .verdict-status { color: var(--amber); }
+.verdict-GREEN .verdict-status { color: var(--green); }
+.verdict-title { font-size: 16px; font-weight: 700; margin: 2px 0 4px; }
+.verdict-summary { margin: 0; color: var(--ink-2); font-size: 13px; }
+.advice { margin: 10px 0 0; font-weight: 600; font-size: 13px; }
+
+.issues { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.issue { display: grid; grid-template-columns: 20px 1fr; gap: 8px; font-size: 13px; }
+.issue-icon { width: 18px; height: 18px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 14px; line-height: 1; font-weight: 800; margin-top: 1px; }
+.issue-MISMATCH .issue-icon { background: var(--red); }
+.issue-UNKNOWN .issue-icon { background: var(--amber); }
+.issue-PASS .issue-icon { background: var(--green); }
+.issue b { display: block; font-size: 13px; }
+.issue span { color: var(--ink-2); }
+
+.meta { margin: 10px 0 0; font-size: 12px; color: var(--muted); display: grid; gap: 2px; word-break: break-all; }
+
+.error { background: var(--red-bg); border: 1px solid var(--red-line); border-radius: 10px; padding: 12px; color: #7a271a; margin-bottom: 12px; }
+.error b { color: var(--red); }
+.error p { margin: 4px 0 0; font-size: 13px; }
+
+.manual { border-top: 1px solid var(--line); padding: 10px 14px; font-size: 12.5px; color: var(--muted); }
+.manual-label { cursor: pointer; }
+.link { color: var(--brand); text-decoration: underline; }
+.manual-note { display: block; margin-top: 4px; color: var(--ink-2); }

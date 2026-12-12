@@ -1,0 +1,32 @@
+{
+  "01-green-matched": {
+    "status": "GREEN",
+    "qr": {"status":"DECODED","type":"VIETQR","account":"000DEMOA","bank_bin":"000000","amount":12500000,"crc_valid":true},
+    "extracted": {"university_id":"DEMO","action":"PAY_TUITION","purpose":"TUITION","method":"VIETQR","account":"000DEMOA","bank_bin":"000000","amount":12500000},
+    "checks": {"PAGE_DOMAIN":"PASS","PAYMENT_CONTEXT":"PASS","QR_READ":"PASS","QR_ACCOUNT_PASS":"PASS","QR_AMOUNT_PASS":"PASS","QR_BANK_PASS":"PASS","QR_DESTINATION":"PASS","ACCOUNT_POLICY":"PASS"}
+  },
+  "02-red-swapped": {
+    "status": "RED",
+    "qr": {"status":"DECODED","type":"VIETQR","account":"000DEMOB","bank_bin":"000000","amount":12500000,"crc_valid":true},
+    "extracted": {"university_id":"DEMO","account":"000DEMOA","bank_bin":"000000","amount":12500000},
+    "checks": {"PAGE_DOMAIN":"PASS","PAYMENT_CONTEXT":"PASS","QR_READ":"PASS","QR_ACCOUNT_MISMATCH":"MISMATCH","QR_AMOUNT_PASS":"PASS","QR_BANK_PASS":"PASS","ACCOUNT_POLICY":"MISMATCH"}
+  },
+  "03-yellow-url-only": {
+    "status": "YELLOW",
+    "qr": {"status":"NOT_PROVIDED","type":null,"account":null,"bank_bin":null,"amount":null,"crc_valid":null},
+    "extracted": {},
+    "checks": {"PAGE_DOMAIN":"PASS","QR_READ":"UNKNOWN","PAYMENT_CONTEXT":"UNKNOWN"}
+  },
+  "04-yellow-manual": {
+    "status": "YELLOW",
+    "qr": {"status":"NOT_PROVIDED","type":null,"account":null,"bank_bin":null,"amount":null,"crc_valid":null},
+    "extracted": {"university_id":"DEMO","method":"BANK_TRANSFER","account":"000DEMOA","bank_bin":"000000","amount":12500000},
+    "checks": {"PAGE_DOMAIN":"PASS","QR_READ":"UNKNOWN"}
+  },
+  "05-yellow-unpaired": {
+    "status": "YELLOW",
+    "qr": {"status":"DECODED","type":"VIETQR","account":"000DEMOB","bank_bin":"000000","amount":12500000,"crc_valid":true},
+    "extracted": {"university_id":"DEMO"},
+    "checks": {"PAGE_DOMAIN":"PASS","QR_READ":"PASS","PAYMENT_CONTEXT":"UNKNOWN"}
+  }
+}

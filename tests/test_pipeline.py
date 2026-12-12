@@ -12,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
+from backend import database  # noqa: E402
 from backend.database import Base, get_db  # noqa: E402
 from backend.main import app  # noqa: E402
 
@@ -41,6 +42,23 @@ def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
+
+
+def test_starter_dashboard_initializes_its_database_on_first_request(tmp_path, monkeypatch):
+    db_file = tmp_path / "starter.db"
+    engine = create_engine(f"sqlite:///{db_file.as_posix()}", connect_args={"check_same_thread": False})
+    monkeypatch.setattr(database, "engine", engine)
+    monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=engine))
+    monkeypatch.setattr(database, "_initialized", False)
+    try:
+        with TestClient(app) as running_app:
+            assert not db_file.exists()
+            response = running_app.get("/api/dashboard/summary")
+            assert response.status_code == 200
+            assert response.json()["total_items"] == 0
+            assert db_file.exists()
+    finally:
+        engine.dispose()
 
 
 def test_ingest_valid_duplicate_and_invalid_rows(client):
