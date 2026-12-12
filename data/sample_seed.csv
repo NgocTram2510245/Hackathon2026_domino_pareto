@@ -1,0 +1,10 @@
+source_key,title,category,metric_a,metric_b,raw_note
+REC-001,Mẫu chuẩn A — Hiệu suất ổn định,Nhóm 1,86,18,Hoạt động đều đặn
+REC-002,Mẫu chuẩn B — Cần theo dõi nhẹ,Nhóm 1,62,48,Có dấu hiệu chậm nhẹ
+REC-003,Mẫu rủi ro C — Cảnh báo cao,Nhóm 2,32,78,Ghi nhận nguy cơ nghiêm trọng và chậm tiến độ
+REC-004,Mẫu rủi ro D — Bất thường rõ,Nhóm 2,28,84,Khẩn cấp cần kiểm tra dữ liệu gốc
+REC-005,Mẫu chuẩn E — Đạt chỉ tiêu,Nhóm 3,91,12,Không có bất thường
+REC-006,Mẫu trung bình F — Biến động,Nhóm 3,55,52,Cần rà soát định kỳ
+REC-003,Bản ghi trùng source_key để demo chặn trùng,Nhóm 2,32,78,Trùng lặp
+REC-007,Bản ghi bẩn sai giới hạn metric_a,Nhóm 1,150,20,Lỗi vượt quá 100
+,Bản ghi bẩn thiếu source_key,Nhóm 1,70,25,Thiếu mã định danh

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hackathon HCMUTE 2026 — Data-Centric Platform Starter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    body { background: #0f172a; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; }
+    .tab-active { background: #2563eb !important; color: #fff !important; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <div class="max-w-6xl mx-auto p-4 md:p-6">
+    <!-- Header -->
+    <header class="card p-4 mb-4 flex flex-wrap gap-3 items-center justify-between">
+      <div>
+        <h1 class="text-xl font-bold text-sky-400">⚡ Data-Centric Analytics Platform (Starter Kit)</h1>
+        <p class="text-xs text-slate-400">Ingestion → Validation/Deduplication → SQLite Schema → Hybrid Scoring + AI Cache/Fallback</p>
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <span id="healthBadge" class="text-xs px-3 py-1 rounded-full bg-slate-800 border border-slate-600 text-slate-300">Đang kiểm tra API...</span>
+        <a href="/docs" target="_blank" class="text-xs px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 font-semibold">📘 Swagger /docs</a>
+      </div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="flex flex-wrap gap-2 mb-4">
+      <button onclick="switchTab('ingest')" id="btn-ingest" class="tab-active px-4 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700">1. Nạp &amp; Kiểm tra Dữ liệu</button>
+      <button onclick="switchTab('dashboard')" id="btn-dashboard" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700">2. Dashboard Phân tích</button>
+      <button onclick="switchTab('audit')" id="btn-audit" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-300 border border-slate-700">3. Nhật ký &amp; Chi tiết Job</button>
+    </nav>
+
+    <!-- Status Banner -->
+    <div id="statusBanner" class="hidden mb-4 p-3 rounded-xl text-sm font-semibold"></div>
+
+    <!-- TAB 1: INGEST -->
+    <section id="tab-ingest" class="space-y-4">
+      <div class="card p-5">
+        <h2 class="text-base font-bold mb-2">Nạp dữ liệu vào Data Pipeline (tự lọc dòng bẩn &amp; chặn trùng)</h2>
+        <p class="text-xs text-slate-400 mb-4">Khi demo 3 phút trước BGK, bấm nút <b>"Nạp nhanh Bộ Dữ Liệu Demo"</b> hoặc tải lên file <code class="text-sky-300">.csv</code> mới của đội.</p>
+        <div class="flex flex-wrap gap-3 items-center">
+          <button onclick="ingestDemo()" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-sm">🚀 Nạp nhanh Bộ Dữ Liệu Demo (1-Click)</button>
+          <input type="file" id="csvFile" accept=".csv" class="text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-700 file:text-white hover:file:bg-slate-600" />
+          <button onclick="uploadCsv()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm">📤 Tải lên CSV</button>
+        </div>
+      </div>
+
+      <div id="ingestResultCard" class="card p-5 hidden">
+        <h3 class="text-base font-bold mb-3">📊 Báo cáo Chất lượng Dữ liệu (Job gần nhất)</h3>
+        <div id="ingestStats" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4"></div>
+        <div id="ingestErrors"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DASHBOARD -->
+    <section id="tab-dashboard" class="hidden space-y-4">
+      <div id="kpiGrid" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="card p-4">
+          <h3 class="text-sm font-bold mb-2 text-slate-300">Phân bố Mức rủi ro / Ưu tiên</h3>
+          <canvas id="riskChart" height="180"></canvas>
+        </div>
+        <div class="card p-4">
+          <h3 class="text-sm font-bold mb-2 text-slate-300">Chi tiết bản ghi đang chọn (Hybrid Rules + AI)</h3>
+          <div id="detailBox" class="text-sm text-slate-300">Bấm vào 1 dòng trong bảng bên dưới để xem lý do chấm điểm &amp; khuyến nghị AI.</div>
+        </div>
+      </div>
+
+      <div class="card p-4 overflow-x-auto">
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="text-sm font-bold text-slate-200">Danh sách bản ghi đã chuẩn hóa (xếp theo điểm ưu tiên giảm dần)</h3>
+          <button onclick="loadDashboard()" class="text-xs px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600">🔄 Làm mới</button>
+        </div>
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b border-slate-700 text-slate-400">
+              <th class="py-2 px-2">Mã</th>
+              <th class="py-2 px-2">Tiêu đề</th>
+              <th class="py-2 px-2">Nhóm</th>
+              <th class="py-2 px-2">Điểm</th>
+              <th class="py-2 px-2">Mức</th>
+              <th class="py-2 px-2">Nguồn AI</th>
+            </tr>
+          </thead>
+          <tbody id="itemsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: AUDIT & JOBS -->
+    <section id="tab-audit" class="hidden space-y-4">
+      <div class="card p-4">
+        <div class="flex justify-between items-center mb-2">
+          <h3 class="text-sm font-bold">Lịch sử Ingestion Jobs</h3>
+          <button onclick="loadAudit()" class="text-xs px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600">🔄 Làm mới</button>
+        </div>
+        <div id="jobsList" class="space-y-2 text-xs"></div>
+      </div>
+      <div class="card p-4">
+        <h3 class="text-sm font-bold mb-2">Audit Logs (Nhật ký truy vết dữ liệu)</h3>
+        <div id="auditList" class="space-y-1 text-xs font-mono text-slate-300"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
