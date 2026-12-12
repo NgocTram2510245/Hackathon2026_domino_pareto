@@ -6,9 +6,10 @@ from datetime import date
 from pydantic import BaseModel
 
 from backend.knowledge_base import load_universities
+from backend.obligation_models import ObligationResult
 from backend.official_guidance import inspect_official_guidance
 from backend.qr_decoder import decode_qr
-from backend.verifier import check_location, verify_consistency
+from backend.verifier import WARNINGS, check_location, verify_consistency
 from backend.vietqr_parser import qr_result
 
 
@@ -18,7 +19,8 @@ def verify_payment(domain: dict | BaseModel | None, extracted: dict | BaseModel 
                    read_official_guidance: bool = False, allow_identifier_pairing: bool = False,
                    allow_dynamic: bool = True, decoded_qr: dict | None = None,
                    nonpositive_amount: bool = False, registry: tuple | None = None,
-                   verify_text_destination: bool = False, official_guidance=None) -> dict:
+                   verify_text_destination: bool = False, official_guidance=None,
+                   obligation: ObligationResult | None = None) -> dict:
     """Return JSON-ready verification fields. Keyword arguments belong to the server."""
     if isinstance(extracted, BaseModel):
         extracted = extracted.model_dump(mode="json")
@@ -61,5 +63,30 @@ def verify_payment(domain: dict | BaseModel | None, extracted: dict | BaseModel 
                                  same_payment_request=same_payment_request, page_registry=schools,
                                  official_guidance=guidance, nonpositive_amount=nonpositive_amount,
                                  verify_text_destination=verify_text_destination)
+    if obligation and obligation.claim.payment_requested:
+        add_obligation_evidence(verdict, obligation)
     return dict(data_mode=mode, university=school.name if school else None,
                 domain=domain, extracted=extracted, qr=qr, **verdict)
+
+
+def add_obligation_evidence(verdict, obligation):
+    for citation in obligation.official_citations:
+        verdict["evidence"].append(dict(
+            id=citation.citation_id, source="OFFICIAL_DOCUMENT", field="payment_obligation",
+            value=citation.title, quote=citation.quoted_text, source_url=citation.source_url,
+            retrieved_at=citation.retrieved_at.isoformat(), scope=citation.relevance_status,
+            synthetic=citation.source_validation_status == "SYNTHETIC_TEST_FIXTURE", note=citation.reason,
+        ))
+    conflict = obligation.material_conflict and obligation.claim.payment_mandatory is not False
+    matched = obligation.status == "OFFICIAL_NOTICE_MATCHED"
+    code = ("OFFICIAL_AMOUNT_MISMATCH" if conflict else
+            "OFFICIAL_OPTIONAL_PAYMENT" if obligation.claim.payment_mandatory is False else obligation.status)
+    verdict["checks"].append(dict(
+        code=code, status="MISMATCH" if conflict else "PASS" if matched else "UNKNOWN",
+        expected=obligation.official_amount, actual=obligation.claimed_amount, message=obligation.message,
+        evidence_ids=[citation.citation_id for citation in obligation.official_citations],
+    ))
+    if conflict or (not matched and obligation.claim.payment_mandatory is not False and verdict["status"] == "GREEN"):
+        status = "RED" if conflict else "YELLOW"
+        summary, recommendation = WARNINGS[status]
+        verdict.update(status=status, summary=f"{summary}. {obligation.message}", recommendation=recommendation)

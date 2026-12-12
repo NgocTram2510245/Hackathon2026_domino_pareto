@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 from PIL import Image
 from pydantic import BaseModel, Field, JsonValue, PrivateAttr, field_validator, model_validator
 
+from backend.obligation_models import ObligationResult
+
 
 MAX_QR_BYTES = 3 * 1024 * 1024
 MAX_QR_PIXELS = 8_000_000
@@ -281,6 +283,7 @@ class ScanResponse(BaseModel):
     conflicting_evidence: list[str] = Field(default_factory=list)
     harness: HarnessResult | None = None
     journey: JourneyResult | None = None
+    obligation_verification: ObligationResult | None = None
 
 
 class UniversitySummary(BaseModel):

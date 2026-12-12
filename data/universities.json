@@ -15,7 +15,7 @@
   {
     "id": "HCMUTE",
     "name": "Trường Đại học Công nghệ Kỹ thuật Thành phố Hồ Chí Minh",
-    "aliases": ["HCMUTE", "Trường Đại học Sư phạm Kỹ thuật TP.HCM"],
+    "aliases": ["HCMUTE", "HCM-UTE", "Đại học Công nghệ Kỹ thuật TP.HCM", "Trường Đại học Sư phạm Kỹ thuật TP.HCM"],
     "official_domains": [{"hostname": "fpo.hcmute.edu.vn", "evidence_id": "FPO"}],
     "payment_channels": [{"hostname": "e-bills.vn", "path": "/pay/hcmute", "evidence_id": "FPO-PORTAL"}],
     "verified_accounts": [],

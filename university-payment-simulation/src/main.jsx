@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { formatAmount, formatFee, paymentFee, qrImagePath, students, university } from "./students.js";
+import { formatAmount, formatFee, paymentFee, qrImagePath, students, tuitionAudience, tuitionPeriod, university } from "./students.js";
 import "./styles.css";
 
 const paymentMethods = ["ACB", "VNPAY", "BIDV", "AGRIBANK"];
@@ -58,10 +58,44 @@ function ContactMarks() {
 function PortalLinks({ showHome = false }) {
   return <>
     {showHome && <Link to="/">Trang chủ</Link>}
+    <Link to="/official-notice-demo">Thử đối chiếu khoản thu</Link>
     <HashLink id="gioi-thieu">Giới thiệu</HashLink>
     <HashLink id="huong-dan">Hướng dẫn</HashLink>
     <HashLink id="lien-he">Liên hệ</HashLink>
   </>;
+}
+
+const noticeExamples = {
+  matched: ["Thông báo khớp", "phí thực hành", 1500000, 1, "2026–2027", 2026],
+  amount: ["Sai số tiền", "phí thực hành", 2500000, 1, "2026–2027", 2026],
+  missing: ["Chưa tìm thấy thông báo", "phí ký túc xá", 1500000, 1, "2026–2027", 2026],
+  related: ["Thông báo cho khóa khác", "phí thực hành", 2500000, 1, "2026–2027", 2025],
+  outdated: ["Chỉ có thông báo năm trước", "phí thực hành", 2500000, 1, "2027–2028", 2026],
+  destination: ["Thông báo khớp, đích QR khác", "học phí", 12500000, 2, "2026–2027", 2026],
+  personal: ["Học phí theo tín chỉ", "học phí", 8500000, 1, "2026–2027", 2026],
+};
+
+function OfficialNoticeDemo() {
+  const [params] = useSearchParams();
+  const scenario = params.get("case");
+  const [label, fee, amount, term, year, cohort] = Object.hasOwn(noticeExamples, scenario)
+    ? noticeExamples[scenario] : noticeExamples.matched;
+  return <main className="payment-hero">
+    <div className="hero-container">
+      <h1>Đối chiếu khoản thu mô phỏng</h1>
+      <article>
+        <h2>{label}</h2>
+        <p>{university} yêu cầu sinh viên chính quy khóa {cohort} đóng {fee} học kỳ {term} năm học {year}.</p>
+        <p>Số tiền phải thanh toán: {formatAmount(amount)}.</p>
+        {scenario === "destination" && <>
+          <p>Thanh toán học phí {formatAmount(amount)} bằng VietQR. Tài khoản 000DEMOFEE, BIN 000000.</p>
+          <img src="/fixtures/lookalike/SV001.png" alt="Mã VietQR mô phỏng" width="220" height="220" />
+        </>}
+      </article>
+      <nav aria-label="Kịch bản khoản thu"><ul>{Object.entries(noticeExamples).map(([key, [name]]) =>
+        <li key={key}><Link to={`?case=${key}`}>{name}</Link></li>)}</ul></nav>
+    </div>
+  </main>;
 }
 
 function HashLink({ id, children }) {
@@ -204,8 +238,11 @@ function StudentPayment({ student, scenario }) {
     <div className="student-payment-container">
       <section className="payment-panel" aria-labelledby="student-info-heading">
         <h2 id="student-info-heading">Thông tin sinh viên</h2>
-        <p data-trustgate-tuition-summary>{university} yêu cầu đóng học phí {formatAmount(student.amount)} bằng chuyển khoản.
-          {" "}MSSV {student.id}. Hóa đơn {student.invoice}.</p>
+        <div data-trustgate-tuition-summary>
+          <p>{university} yêu cầu đóng học phí {formatAmount(student.amount)} bằng chuyển khoản.
+            {" "}MSSV {student.id}. Hóa đơn {student.invoice}.</p>
+          <TuitionScope />
+        </div>
         {fields.map(([name, label, value]) => <div className="student-information-field" key={name}>
           <label htmlFor={name}>{label}</label>
           <input id={name} name={name} value={value} readOnly />
@@ -253,10 +290,18 @@ function PaymentGateway({ student, scenario }) {
       <h1>Cổng VNPAY mô phỏng</h1>
       <p>{university} yêu cầu đóng học phí {formatAmount(requestedStudent.amount)} bằng VietQR.
         {" "}MSSV {requestedStudent.id}. Hóa đơn {requestedStudent.invoice}.</p>
+      <TuitionScope />
       <Link className="primary-button" to={paymentUrl("/qr-payment", student.id, scenario)}
         state={{ method: "VNPAY" }}>Hiện mã QR</Link>
     </section>
   </main>;
+}
+
+function TuitionScope() {
+  return <>
+    <p>{tuitionPeriod}</p>
+    <p>Đối tượng: {tuitionAudience}</p>
+  </>;
 }
 
 function QrPayment({ student: original, scenario }) {
@@ -296,8 +341,12 @@ function QrPayment({ student: original, scenario }) {
                 <dt>{label}</dt><dd>{value}</dd>
               </div>)}
             </dl>
-            <div className="invoice-context">
-              <p>{university} · Học phí · VNPAY mô phỏng (VietQR)</p>
+            <div className="invoice-context" data-trustgate-tuition-summary={scenario === "unrelated" ? undefined : ""}>
+              <p>
+                {university} yêu cầu đóng học phí {formatAmount(student.amount)} bằng VietQR.
+                <br />{tuitionPeriod}
+                <br />Đối tượng: {tuitionAudience}
+              </p>
               <p>Hóa đơn {student.invoice} · MSSV {student.id}</p>
               {scenario === "destination" && <p>Tài khoản 000DEMOFEE, BIN 000000.</p>}
               <p>{student.name} · Khoa {student.faculty}</p>
@@ -351,6 +400,7 @@ function App() {
     <Routes>
       <Route element={<UniversityLayout />}>
         <Route index element={<Home />} />
+        <Route path="official-notice-demo" element={<OfficialNoticeDemo />} />
         <Route path="student-payment" element={<PaymentRoute />} />
       </Route>
       <Route path="payment-gateway" element={<PaymentRoute stage="gateway" />} />

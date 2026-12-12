@@ -1,0 +1,18 @@
+{
+  "HCMUTE": {
+    "hosts": ["fpo.hcmute.edu.vn", "www.hcmute.edu.vn"],
+    "indexes": ["https://fpo.hcmute.edu.vn/bai-viet/danh-muc/bai-viet"],
+    "attachments": {
+      "https://fpo.hcmute.edu.vn/bai-viet/thong-bao-ve-viec-hoan-thanh-nghia-vu-nop-hoc-phi-hoc-ky-i-nam-hoc-2026-2027": [
+        "https://www.hcmute.edu.vn/hcmute-website-bucket/uploads/fpo/document/2026/10/7ad0642c-3287-4521-b1dd-c3d8ee18c00a_49-Th-ng-b-o-V-v-ho-n-th-nh-ngh-a-v-h-c-ph-HK1-26.pdf"
+      ]
+    },
+    "documents": [
+      "https://fpo.hcmute.edu.vn/bai-viet/thong-bao-ve-viec-hoan-thanh-nghia-vu-nop-hoc-phi-hoc-ky-i-nam-hoc-2026-2027",
+      "https://www.hcmute.edu.vn/hcmute-website-bucket/uploads/fpo/document/2026/10/7ad0642c-3287-4521-b1dd-c3d8ee18c00a_49-Th-ng-b-o-V-v-ho-n-th-nh-ngh-a-v-h-c-ph-HK1-26.pdf",
+      "https://fpo.hcmute.edu.vn/bai-viet/thong-bao-ve-viec-thuc-hien-quy-dinh-chinh-sach-hoc-phi",
+      "https://fpo.hcmute.edu.vn/bai-viet/quy-dinh-ve-thu-hoc-phi-nam-hoc-2026-2027",
+      "https://fpo.hcmute.edu.vn/bai-viet/thong-bao-ve-viec-hoan-thanh-nghia-vu-nop-hoc-phi-nam-hoc-2023-2024-2024-2025-2025-2026"
+    ]
+  }
+}

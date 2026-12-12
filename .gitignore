@@ -1,5 +1,6 @@
 .venv/
 .venv-win/
+.venv-official/
 __pycache__/
 *.pyc
 *.db

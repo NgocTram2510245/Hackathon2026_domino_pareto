@@ -315,6 +315,10 @@ if DEMO_PAGES_DIR.exists():
 
 # Serve Frontend directly so 1-click run.bat opens http://localhost:8000 with zero CORS issues
 if FRONTEND_DIR.exists():
+    @app.get("/static/official-payment.js", include_in_schema=False)
+    def serve_official_payment_renderer():
+        return FileResponse(ROOT_DIR / "extension" / "official-payment.js", media_type="text/javascript")
+
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
     @app.get("/")

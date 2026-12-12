@@ -572,6 +572,7 @@
     resultBox.replaceChildren(
       renderVerdict(data, verdict, fromExtension),
       renderContextSummary(data),
+      globalThis.renderOfficialPayment?.(el, data.obligation_verification),
       renderLayers(data, checks),
       renderComparison(data, checks, evidence),
       renderChecks(checks),

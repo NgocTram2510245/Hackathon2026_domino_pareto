@@ -1,5 +1,7 @@
 // IDs, amounts and invoice references match the corresponding fixtures in demo/dynamic.
 export const university = "Trường Demo UTE";
+export const tuitionPeriod = "Học kỳ I · Năm học 2026–2027";
+export const tuitionAudience = "Sinh viên đại học chính quy";
 export const paymentFee = 0;
 
 export const students = new Map([

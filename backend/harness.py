@@ -19,7 +19,10 @@ from backend.ai_extractor import Extraction, _has_qr_exclusion, extract_payment_
 from backend.harness_journey import journeys
 from backend.knowledge_base import University, load_universities
 from backend.llm_provider import DEFAULT_MODEL, GeminiError, extract_with_gemini
+from backend.obligation_claim import analyze_claim
+from backend.obligation_models import ObligationResult
 from backend.official_guidance import OfficialGuidance
+from backend.official_obligation import verify_obligation
 from backend.qr_decoder import classify_qr, decode_qr
 from backend.scan_privacy import public_scan_response
 from backend.schemas import AIAnalysisResult, DomainResult, HarnessResult, JourneyResult, PaymentContext, QRResult, ScanRequest, ScanResponse, ToolEvent
@@ -50,6 +53,8 @@ class Tool(Enum):
     GEMINI = ("analyze_payment_context", 8, "Đã đối chiếu ngữ cảnh được Gemini trích xuất.", "redacted context", "grounded claims")
     BIND = ("match_payment_context", 1, "Đã kiểm tra mã QR thuộc khoản thanh toán nào.", "QRResult and Extraction", "binding")
     GUIDANCE = ("read_official_guidance", 5, "Đã đối chiếu tài liệu học phí trong danh mục.", "University", "OfficialGuidance")
+    OBLIGATION = ("verify_official_payment_obligation", 18, "Đã đối chiếu yêu cầu đóng tiền với nguồn công khai.",
+                  "PaymentClaim", "ObligationResult")
     VERIFY = ("verify_action_consistency", 2, "Đã đối chiếu đích nhận tiền và bằng chứng thanh toán.", "scan state", "verification checks")
     JOURNEY = ("compare_payment_journey", 1, "Đã kiểm tra thông tin từ các bước thanh toán đã quét.", "JourneyRequest and scan evidence", "JourneyResult")
 
@@ -72,6 +77,7 @@ class ScanState:
     qr: dict = field(default_factory=lambda: qr_result("NOT_PROVIDED"))
     extraction: Extraction = field(default_factory=lambda: Extraction(PaymentContext(), None))
     guidance: OfficialGuidance | None = None
+    obligation: ObligationResult | None = None
     binding: str = "UNBOUND"
     llm_calls: int = 0
     limited: bool = False
@@ -269,6 +275,26 @@ def scan(payload: ScanRequest, hostname: str | None) -> ScanResponse:
                 event.result_summary = "Chưa lấy được trích dẫn hướng dẫn có thể xác minh."
                 event.error_code = "OFFICIAL_GUIDANCE_UNAVAILABLE"
 
+    if payload.page_text and enabled("OFFICIAL_SOURCE_VERIFICATION_ENABLED", "0"):
+        claim = analyze_claim(payload.page_text, context, school.id if school else None,
+                              bool(school or context.university_name or re.search(
+                                  r"\b(?:đại học|nhà trường|sinh viên|học phí)\b", payload.page_text, re.I)))
+        if claim.payment_requested:
+            bounded_time = max(0, state.remaining() - 2)
+            before = len(state.events)
+            state.obligation = (state.run(Tool.OBLIGATION, "Cần xác minh nghĩa vụ đóng tiền.",
+                                          lambda: verify_obligation(claim, payload.url, state.mode, bounded_time))
+                                if bounded_time >= 0.5 and before < state.max_steps - 1 else None)
+            if state.obligation is None:
+                state.obligation = ObligationResult(
+                    status="OFFICIAL_SOURCE_UNAVAILABLE", claim=claim, claimed_amount=claim.amount,
+                    search_limit_reached=True, limitations=["SEARCH_BUDGET_REACHED"],
+                    message="Lượt kiểm tra đã hết thời gian tra cứu thông báo.",
+                )
+            if len(state.events) > before:
+                state.events[-1].result_summary = state.obligation.message
+                state.events[-1].evidence_ids = [c.citation_id for c in state.obligation.official_citations]
+
     def verify():
         return verification.verify_payment(
             {"url": payload.url, "hostname": hostname}, context, None, data_mode=state.mode,
@@ -276,7 +302,7 @@ def scan(payload: ScanRequest, hostname: str | None) -> ScanResponse:
             allow_identifier_pairing=state.binding == "UNBOUND" and state.extraction.allow_identifier_pairing,
             allow_dynamic=enabled("TRUSTGATE_ENABLE_DYNAMIC_QR", "0"), decoded_qr=state.qr,
             nonpositive_amount=state.extraction.nonpositive_amount, registry=state.schools,
-            verify_text_destination=True, official_guidance=state.guidance,
+            verify_text_destination=True, official_guidance=state.guidance, obligation=state.obligation,
         )
 
     result = state.run(Tool.VERIFY, "Đối chiếu các bằng chứng đã thu thập.", verify)
@@ -327,6 +353,7 @@ def scan(payload: ScanRequest, hostname: str | None) -> ScanResponse:
         "extraction_source": state.extraction.source, "processing_time_ms": elapsed,
         "scan_id": state.scan_id, "verification_status": "LIMITED" if state.limited else "COMPLETED",
         "reason_codes": reasons, "missing_evidence": missing, "conflicting_evidence": conflicts, "journey": journey,
+        "obligation_verification": state.obligation,
         "harness": HarnessResult(execution_trace=state.events if enabled("EXECUTION_TRACE_ENABLED") else [],
                                  tools_executed=list(dict.fromkeys(event.tool_name for event in state.events
                                                                   if event.execution_status != "SKIPPED")),

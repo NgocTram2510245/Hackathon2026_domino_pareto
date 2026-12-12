@@ -271,3 +271,17 @@ details.raw pre { font-family: var(--mono); font-size: 12px; max-height: 420px; 
 .context-summary dd { margin: 2px 0 0; font-weight: 600; }
 .context-summary .context-source { color: #475569; }
 .context-summary .context-missing { color: #854d0e; }
+
+.official-payment {
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 12px;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.official-payment h3 { margin: 0 0 8px; }
+.official-payment dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.official-payment dd { margin: 0; font-weight: 650; }
+.official-payment details { margin-block: 8px; }
+.official-payment summary { cursor: pointer; }
+.official-payment blockquote { margin: 8px 0; padding-inline-start: 8px; border-inline-start: 2px solid currentColor; }
