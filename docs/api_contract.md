@@ -2,6 +2,8 @@
 
 **Đã chốt cho MVP ngày 12/12/2026.** Web App và Extension dùng chung `POST /api/scan`. Dev 1 sở hữu HTTP, `ScanRequest`, `ScanResponse`, trích xuất và ghép khoản. Dev 2 sở hữu bộ giải mã, registry, luật xác minh và bằng chứng.
 
+Client gọi `/api/scan` để xác minh thực tế. Các fixture giao diện qua query `mock` chỉ bật khi server đặt `TRUSTGATE_ENABLE_MOCKS=1`. Đặt `TRUSTGATE_DATA_MODE=demo` để chạy bộ dữ liệu demo qua chính pipeline thực tế.
+
 ## Request và lỗi ảnh
 
 Gửi JSON với `source` là `web` hoặc `extension`. Ba trường `url`, `page_text`, `qr_image_base64` là chuỗi hoặc `null`. Cần ít nhất một đầu vào có dữ liệu. Ví dụ tra tên miền:

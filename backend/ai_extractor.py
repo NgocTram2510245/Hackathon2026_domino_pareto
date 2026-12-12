@@ -1,0 +1,162 @@
+"""Extract explicit tuition claims and keep only values supported by page quotes."""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+from typing import Literal
+
+from backend.knowledge_base import University
+from backend.llm_provider import extract_with_gemini
+from backend.schemas import PaymentContext
+
+ACCOUNT = re.compile(r"\b(?:số\s+tài\s+khoản|tài\s+khoản|STK)\b\s*[:：]?\s*(\d[A-Z0-9]{4,18})(?![\w-])", re.I)
+BIN = re.compile(r"\b(?:mã\s+)?BIN\b\s*[:：]?\s*([0-9]{6})(?![\w-])", re.I)
+AMOUNT = re.compile(
+    r"(?<![\w.,])([0-9]{1,3}(?P<sep>[., \u00a0])[0-9]{3}(?:(?P=sep)[0-9]{3})*|[0-9]+)"
+    r"\s*(?:VNĐ|VND|đồng|₫|đ)(?!\w)",
+    re.I,
+)
+TUITION = re.compile(
+    r"(?<!không )(?<!chưa )\b(?:đóng|nộp|thanh\s+toán|hoàn\s+tất)\s+(?:tiền\s+|khoản\s+)?học\s+phí\b",
+    re.I,
+)
+BANK = re.compile(r"\bngân\s+hàng\s*[:：]\s*([^\r\n,;.!?]{2,80})", re.I)
+RECIPIENT = re.compile(r"\b(?:người\s+nhận|người\s+thụ\s+hưởng|chủ\s+tài\s+khoản)\s*[:：]\s*([^\r\n,;.!?]{2,100})", re.I)
+METHODS = {
+    "VIETQR": re.compile(r"\bViet\s*QR\b", re.I),
+    "BANK_TRANSFER": re.compile(r"\bchuyển\s+khoản(?:\s+thủ\s+công|\s+trực\s+tiếp)?\b", re.I),
+    "PAYMENT_URL": re.compile(r"\b(?:liên\s+kết|link|cổng)\s+(?:thanh\s+toán|học\s+phí)\b", re.I),
+}
+DIRECT_TRANSFER = re.compile(r"\bchuyển\s+khoản\s+(?:trực\s+tiếp\s+)?(?:bên\s+)?ngoài\s+cổng\b", re.I)
+TEXT_QUOTE_PATTERNS = {
+    "bank": re.compile(r"\b(?:ngân\s+hàng\s+nhận(?:\s+tiền)?|ngân\s+hàng)\s+(?:là\s*)?[:：]?\s*([^\r\n,;.!?]+)", re.I),
+    "recipient": re.compile(r"\b(?:bên\s+thụ\s+hưởng|đơn\s+vị\s+nhận\s+tiền)\s*(?:là\s*)?[:：]?\s*([^\r\n,;.!?]+)", re.I),
+}
+MULTIPLE_PAYMENTS = re.compile(r"\b(?:hai|ba|bốn|nhiều|[2-9][0-9]*)\s+khoản\s+(?:thu|học\s+phí)\b", re.I)
+PAYMENT_PERIOD = re.compile(r"\b(?:học\s+kỳ|đợt)\s+([0-9]+|i{1,3})\b", re.I)
+PAYMENT_QR = re.compile(r"\b(?:viet\s*qr|qr)\b", re.I)
+
+Claim = str | int
+Claims = dict[str, dict[Claim, str]]
+
+
+@dataclass(frozen=True)
+class Extraction:
+    context: PaymentContext
+    source: Literal["llm", "fallback"] | None
+    same_payment_request: bool = False
+
+
+def _page_claims(text: str) -> Claims:
+    claims = {
+        field: {match[1].strip(): match[0] for match in pattern.finditer(text)}
+        for field, pattern in (("account", ACCOUNT), ("bank_bin", BIN), ("bank", BANK), ("recipient", RECIPIENT))
+    }
+    claims["amount"] = {
+        int(re.sub(r"[^0-9]", "", match[1])): match[0]
+        for match in AMOUNT.finditer(text) if len(re.sub(r"[^0-9]", "", match[1])) <= 15
+    }
+    tuition = TUITION.search(text)
+    if tuition:
+        claims["action"] = {"PAY_TUITION": tuition[0]}
+        claims["purpose"] = {"TUITION": tuition[0]}
+    for method, pattern in METHODS.items():
+        if match := pattern.search(text):
+            claims.setdefault("method", {})[method] = match[0]
+    if flow := DIRECT_TRANSFER.search(text):
+        claims["payment_flow"] = {"DIRECT_OUTSIDE_PORTAL": flow[0]}
+    return claims
+
+
+def _fold_name(value: str) -> str:
+    decomposed = unicodedata.normalize("NFD", value.casefold().replace("đ", "d"))
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _school_mentions(text: str, schools: list[University]) -> dict[str, tuple[University, str]]:
+    # Match normalized aliases while taking the quote from the original page.
+    normalized_parts = [_fold_name(char) for char in text]
+    normalized_text = "".join(normalized_parts)
+    offsets = [index for index, part in enumerate(normalized_parts) for _ in part]
+    offsets.append(len(text))
+    mentions = {}
+    for school in schools:
+        for name in sorted([school.name, *school.aliases], key=len, reverse=True):
+            pattern = r"(?<!\w)" + r"\s+".join(re.escape(word) for word in _fold_name(name).split()) + r"(?!\w)"
+            if match := re.search(pattern, normalized_text):
+                mentions[school.id] = (school, text[offsets[match.start()]:offsets[match.end()]])
+                break
+    return mentions
+
+
+def _guard_claims(raw: dict, text: str, deterministic: Claims) -> dict[str, tuple[Claim, str]]:
+    grounded = {}
+    for field, quote in raw.get("evidence_quotes", {}).items():
+        value = raw.get(field)
+        if not isinstance(quote, str) or not quote.strip() or len(quote) > 500 or quote not in text:
+            continue
+        if field == "university_name":
+            if isinstance(value, str) and re.match(r"^(?:Trường\s+)?Đại\s+học\b", value, re.I) and value in quote:
+                grounded[field] = (value, quote)
+            continue
+        if field == "method" and value == "URL":
+            value = "PAYMENT_URL"
+        expected_type = int if field == "amount" else str
+        if type(value) is not expected_type:
+            continue
+        candidates = deterministic.get(field, {})
+        supported = _page_claims(quote).get(field, {})
+        if len(candidates) == 1 and value in candidates and set(supported) == {value}:
+            grounded[field] = (value, quote)
+        elif not candidates and field in TEXT_QUOTE_PATTERNS:
+            mentioned = {match[1].strip() for match in TEXT_QUOTE_PATTERNS[field].finditer(text)}
+            matches = {match[1].strip() for match in TEXT_QUOTE_PATTERNS[field].finditer(quote)}
+            if mentioned == matches == {value}:
+                grounded[field] = (value, quote)
+    return grounded
+
+
+def extract_payment_context(page_text: str | None, schools: list[University]) -> Extraction:
+    if not page_text or not page_text.strip():
+        return Extraction(PaymentContext(), None)
+
+    deterministic = _page_claims(page_text)
+    mentions = _school_mentions(page_text, schools)
+    raw = extract_with_gemini(page_text)
+    grounded = _guard_claims(raw, page_text, deterministic) if raw else {}
+    values = {}
+    quotes = {}
+    used_llm = False
+    for field, choices in deterministic.items():
+        if len(choices) == 1:
+            value, quote = grounded.get(field) or next(iter(choices.items()))
+            values[field], quotes[field] = value, quote
+            used_llm |= field in grounded
+    for field in (TEXT_QUOTE_PATTERNS.keys() & grounded.keys()) - values.keys():
+        values[field], quotes[field] = grounded[field]
+        used_llm = True
+
+    if len(mentions) == 1:
+        school, quote = next(iter(mentions.values()))
+        values.update(university_id=school.id, university_name=quote)
+        quotes.update(university_id=quote, university_name=quote)
+    elif not mentions and "university_name" in grounded:
+        values["university_name"], quotes["university_name"] = grounded["university_name"]
+        used_llm = True
+
+    context = PaymentContext(**values, evidence_quotes=quotes)
+    period_labels = {match[1].casefold() for match in PAYMENT_PERIOD.finditer(page_text)}
+    tuition_passages = [
+        passage for passage in re.split(r"(?<=[.!?])\s+|\n\s*\n", page_text)
+        if TUITION.search(passage)
+    ]
+    # Pair only a single explicit tuition request that mentions QR. Ambiguous
+    # amounts and accounts require a more specific selection from the client.
+    paired = bool(
+        context.action and context.method and len(tuition_passages) == 1
+        and len(TUITION.findall(tuition_passages[0])) == 1
+        and PAYMENT_QR.search(tuition_passages[0]) and METHODS[context.method].search(tuition_passages[0])
+        and not MULTIPLE_PAYMENTS.search(page_text) and len(period_labels) <= 1
+        and all(len(deterministic.get(field, {})) <= 1 for field in ("account", "amount", "bank_bin"))
+    )
+    return Extraction(context, "llm" if used_llm else "fallback", paired)

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
-from contextlib import asynccontextmanager
+import os
 from pathlib import Path
+from time import perf_counter
 from typing import Literal
+from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
@@ -15,11 +17,14 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from backend.database import get_db, init_db
+from backend.ai_extractor import extract_payment_context
+from backend.database import get_db
+from backend.knowledge_base import load_universities
 from backend.models import AuditLog, IngestionJob, RecordItem
 from backend.pipeline import build_dashboard_summary, ingest_records, parse_csv_bytes
 from backend.schemas import (
     DashboardSummaryResponse,
+    DomainResult,
     IngestBatchRequest,
     IngestJobResponse,
     RecordItemResponse,
@@ -27,6 +32,8 @@ from backend.schemas import (
     ScanResponse,
     UniversitySummary,
 )
+from backend.verification import verify_payment
+from backend.verifier import check_location
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
@@ -35,17 +42,10 @@ MOCK_RESPONSES = Path(__file__).with_name("fixtures") / "mock_response.json"
 MockScenario = Literal["RED", "YELLOW", "GREEN", "YELLOW_MANUAL_NO_QR", "YELLOW_UNLINKED_QR"]
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    init_db()
-    yield
-
-
 app = FastAPI(
     title="TrustGate AI — Hackathon HCMUTE 2026",
-    description="TrustGate scan contract and development fixtures, alongside the starter ingestion API.",
+    description="TrustGate tuition and QR verification, alongside the starter ingestion API.",
     version="1.0.0",
-    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -75,23 +75,52 @@ def trustgate_health():
 
 @app.get("/api/universities", response_model=list[UniversitySummary], tags=["TrustGate"])
 def api_universities():
-    return []
+    return [UniversitySummary(id=school.id, name=school.name) for school in load_universities()]
 
 
 @app.post(
     "/api/scan",
     response_model=ScanResponse,
     tags=["TrustGate"],
-    responses={501: {"description": "The real verification pipeline is not available yet."}},
+    responses={404: {"description": "Mock fixtures are disabled unless explicitly enabled."}},
 )
 def api_scan(
     payload: ScanRequest,
-    mock: MockScenario | None = Query(default=None, description="Select a synthetic response for UI development."),
+    mock: MockScenario | None = Query(default=None, description="Synthetic UI fixture when TRUSTGATE_ENABLE_MOCKS=1."),
 ):
-    if mock is None:
-        raise HTTPException(status_code=501, detail="Verification pipeline is not available yet")
-    fixtures = json.loads(MOCK_RESPONSES.read_text(encoding="utf-8"))
-    return fixtures[mock]
+    started_at = perf_counter()
+    if mock is not None:
+        if os.getenv("TRUSTGATE_ENABLE_MOCKS") != "1":
+            raise HTTPException(status_code=404, detail="Mock scan fixtures are disabled")
+        fixtures = json.loads(MOCK_RESPONSES.read_text(encoding="utf-8"))
+        return fixtures[mock]
+
+    schools = load_universities()
+    extraction = extract_payment_context(payload.page_text, schools)
+    school = next((item for item in schools if item.id == extraction.context.university_id), None)
+    location, _ = check_location(payload.url, school)
+    if school is None and extraction.context.university_name is None:
+        matching_schools = [item for item in schools if check_location(payload.url, item)[0] == "PASS"]
+        if len(matching_schools) == 1:
+            location = "PASS"
+    hostname = urlsplit(payload.url).hostname if payload.url else None
+    try:
+        hostname = hostname.rstrip(".").encode("idna").decode("ascii") if hostname else None
+    except UnicodeError:
+        hostname = None
+    domain = DomainResult(url=payload.url, hostname=hostname, status="MATCH" if location == "PASS" else location)
+
+    result = verify_payment(
+        domain, extraction.context, payload.qr_image_bytes,
+        same_payment_request=payload.qr_image_bytes is not None and extraction.same_payment_request,
+    )
+    if result["qr"]["status"] == "INVALID_IMAGE":
+        raise HTTPException(status_code=422, detail="QR image could not be processed")
+    return ScanResponse.model_validate({
+        **result,
+        "extraction_source": extraction.source,
+        "processing_time_ms": round((perf_counter() - started_at) * 1000),
+    })
 
 
 def serialize_item(item: RecordItem) -> RecordItemResponse:

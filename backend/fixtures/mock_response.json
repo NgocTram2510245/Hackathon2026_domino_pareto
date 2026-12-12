@@ -72,7 +72,7 @@
     "qr": {"status": "DECODED", "type": "VIETQR", "account": "DEMO_ACCOUNT_A", "amount": 12500000, "crc_valid": true},
     "checks": [
       {"code": "PAGE_DOMAIN", "status": "PASS", "expected": "university.example", "actual": "university.example", "message": "Tên miền khớp dữ liệu đối chứng mô phỏng.", "evidence_ids": ["KB_01"]},
-      {"code": "QR_ACCOUNT_MISMATCH", "status": "PASS", "expected": "DEMO_ACCOUNT_A", "actual": "DEMO_ACCOUNT_A", "message": "Tài khoản QR khớp với tài khoản hiển thị và dữ liệu đối chứng mô phỏng.", "evidence_ids": ["WEB_01", "QR_01", "KB_02"]}
+      {"code": "QR_ACCOUNT_PASS", "status": "PASS", "expected": "DEMO_ACCOUNT_A", "actual": "DEMO_ACCOUNT_A", "message": "Tài khoản QR khớp với tài khoản hiển thị và dữ liệu đối chứng mô phỏng.", "evidence_ids": ["WEB_01", "QR_01", "KB_02"]}
     ],
     "evidence": [
       {"id": "WEB_01", "source": "WEBSITE_TEXT", "field": "account", "value": "DEMO_ACCOUNT_A", "quote": "Số tài khoản: DEMO_ACCOUNT_A", "synthetic": true},
@@ -127,7 +127,7 @@
     "qr": {"status": "DECODED", "type": "VIETQR", "account": "DEMO_ACCOUNT_A", "crc_valid": true},
     "checks": [
       {"code": "PAGE_DOMAIN", "status": "PASS", "message": "Kênh thanh toán khớp dữ liệu đối chứng mô phỏng.", "evidence_ids": ["KB_01"]},
-      {"code": "QR_ACCOUNT_MISMATCH", "status": "UNKNOWN", "message": "Chưa xác định mã QR thuộc cùng khoản thu với thông tin hiển thị.", "evidence_ids": ["WEB_01", "QR_01"]}
+      {"code": "PAYMENT_CONTEXT", "status": "UNKNOWN", "message": "Chưa xác định mã QR thuộc cùng khoản thu với thông tin hiển thị.", "evidence_ids": ["WEB_01", "QR_01"]}
     ],
     "evidence": [
       {"id": "WEB_01", "source": "WEBSITE_TEXT", "field": "account", "value": "DEMO_ACCOUNT_A", "quote": "Số tài khoản: DEMO_ACCOUNT_A", "synthetic": true},
