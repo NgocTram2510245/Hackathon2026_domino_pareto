@@ -6,7 +6,8 @@ from binascii import crc_hqx
 
 def qr_result(status, kind=None, reason=None, **fields):
     return dict(status=status, type=kind, reason=reason, account=None, bank_bin=None,
-                amount=None, description=None, crc_valid=None, url=None) | fields
+                amount=None, description=None, crc_valid=None, url=None, initiation_method=None,
+                invoice_reference=None, payment_reference=None, student_id=None) | fields
 
 
 def _tlv(text):
@@ -39,7 +40,7 @@ def parse_vietqr(payload: str) -> dict:
             raise ValueError("INVALID_CRC")
         if next(iter(fields)) != "00" or fields["00"] != "01":
             raise ValueError("UNSUPPORTED_VERSION")
-        if fields["01"] != "11":
+        if fields["01"] not in {"11", "12"}:
             raise ValueError("UNSUPPORTED_INITIATION")
         if fields["53"] != "704" or fields["58"] != "VN":
             raise ValueError("UNSUPPORTED_CURRENCY_OR_COUNTRY")
@@ -62,9 +63,15 @@ def parse_vietqr(payload: str) -> dict:
             amount = int(value.split(".")[0])
             if amount == 0:
                 raise ValueError("INVALID_VND_AMOUNT")
-        description = _tlv(fields.get("62", "")).get("08")
+        additional = _tlv(fields.get("62", ""))
+        if any(len(additional.get(tag, "")) > 25 for tag in ("01", "05", "08")):
+            raise ValueError("INVALID_ADDITIONAL_FIELD")
+        # EMV merchant-presented templates may prompt for a value with "***".
+        additional = {key: value for key, value in additional.items() if value != "***"}
         return qr_result("DECODED", "VIETQR", account=account, bank_bin=bank,
-                         amount=amount, description=description, crc_valid=True)
+                         amount=amount, description=additional.get("08"), crc_valid=True,
+                         initiation_method=fields["01"], invoice_reference=additional.get("01"),
+                         payment_reference=additional.get("05"))
     except KeyError:
         reason = "MISSING_FIELD"
     except ValueError as exc:

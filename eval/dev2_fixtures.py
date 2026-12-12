@@ -10,7 +10,8 @@ from demo.verify_qr import DEMO
 
 
 def web_fixture(case):
-    name = "dev2_portal_context.json" if case.get("context") == "portal" else "dev2_context.json"
+    name = case.get("context_file") or (
+        "dev2_portal_context.json" if case.get("context") == "portal" else "dev2_context.json")
     context = json.loads((DEMO / name).read_text("utf-8"))
     extracted = context["extracted"]
     quotes = extracted["evidence_quotes"]

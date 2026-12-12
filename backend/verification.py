@@ -34,6 +34,10 @@ def verify_payment(domain: dict | BaseModel | None, extracted: dict | BaseModel 
     guidance = None
     if read_official_guidance and mode == "official" and school and qr["status"] != "INVALID_IMAGE":
         guidance = inspect_official_guidance(school, today or date.today())
+    quotes = (extracted or {}).get("evidence_quotes") or {}
+    if (same_payment_request is True and school_id and school and qr.get("initiation_method") == "12"
+            and (quotes.get("university_id") or quotes.get("university_name"))):
+        qr["student_id"] = school.student_from_reference(qr["payment_reference"], today or date.today())
     verdict = verify_consistency(domain, extracted, qr, school, today=today,
                                  same_payment_request=same_payment_request, page_registry=schools,
                                  official_guidance=guidance)

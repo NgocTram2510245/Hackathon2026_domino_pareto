@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import unicodedata
 from datetime import date
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DATA = Path(__file__).resolve().parents[1] / "data"
-Scope = Literal["domain", "impersonation", "tuition_channel", "tuition_account", "tuition_policy"]
+Scope = Literal["domain", "impersonation", "tuition_channel", "tuition_account", "tuition_policy", "reference_format"]
 
 
 class Record(BaseModel):
@@ -62,6 +63,21 @@ class Policy(Record):
         return self
 
 
+class ReferenceFormat(Record):
+    pattern: str
+    evidence_id: str
+
+    @model_validator(mode="after")
+    def validate_pattern(self):
+        try:
+            groups = re.compile(self.pattern, re.ASCII).groupindex
+        except re.error as exc:
+            raise ValueError("Invalid reference pattern") from exc
+        if "student_id" not in groups:
+            raise ValueError("Reference pattern needs a named student_id group")
+        return self
+
+
 class University(Record):
     id: str
     name: str
@@ -71,6 +87,7 @@ class University(Record):
     payment_channels: list[Channel]
     verified_accounts: list[VerifiedAccount]
     account_policy: Policy | None
+    reference_format: ReferenceFormat | None = None
     evidence: list[Source]
 
     def source_record(self, entry):
@@ -79,6 +96,13 @@ class University(Record):
     def source(self, entry, scope, today):
         source = self.source_record(entry)
         return source if source and source.applies(scope, today) else None
+
+    def student_from_reference(self, reference, today):
+        rule = self.reference_format
+        if not rule or not reference or not self.source(rule, "reference_format", today):
+            return None
+        match = re.fullmatch(rule.pattern, reference, re.ASCII)
+        return match.group("student_id") if match else None
 
 
 def load_universities(*, mode=None) -> list[University]:
@@ -102,6 +126,8 @@ def load_universities(*, mode=None) -> list[University]:
                    *school.payment_channels, *school.verified_accounts]
         if school.account_policy:
             entries.append(school.account_policy)
+        if school.reference_format:
+            entries.append(school.reference_format)
         if any(e.evidence_id not in ids for e in entries):
             raise ValueError("Missing registry source")
     return schools

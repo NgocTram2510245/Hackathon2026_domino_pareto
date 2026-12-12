@@ -1,6 +1,7 @@
 """Run the Dev 2 module offline using a synthetic guarded extraction fixture."""
 
 import argparse
+import base64
 import json
 from datetime import date
 from pathlib import Path
@@ -24,10 +25,16 @@ def main():
     parser.add_argument("image", type=Path, nargs="?", default=DEMO / "assets" / "account-b.png")
     parser.add_argument("--context", type=Path, default=DEMO / "dev2_context.json")
     parser.add_argument("--page-url", help="Observed page URL for the local demo")
+    parser.add_argument("--request", action="store_true", help="Print the public /api/scan request as JSON")
     args = parser.parse_args()
     context = json.loads(args.context.read_text(encoding="utf-8"))
-    result = run_fixture(context, args.image.read_bytes(), args.page_url)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    image = args.image.read_bytes()
+    if args.request:
+        result = dict(source="web", url=args.page_url or context["url"], page_text=context["page_text"],
+                      qr_image_base64=base64.b64encode(image).decode("ascii"))
+    else:
+        result = run_fixture(context, image, args.page_url)
+    print(json.dumps(result, ensure_ascii=args.request, indent=2))
 
 
 if __name__ == "__main__":
