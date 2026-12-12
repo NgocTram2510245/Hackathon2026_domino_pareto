@@ -58,6 +58,16 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def revalidate_local_pages(request: Request, call_next):
+    # The Web App and demo pages change often during the event; make browsers
+    # revalidate them (ETag, 304) instead of mixing a cached page with new scripts.
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith(("/static/", "/demo/")):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     if request.url.path.rstrip("/") != "/api/scan":
