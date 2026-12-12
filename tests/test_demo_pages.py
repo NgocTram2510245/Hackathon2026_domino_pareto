@@ -1,6 +1,8 @@
 """Demo pages under demo/pages, scanned the way the Chrome extension reads them."""
 
 import base64
+import hashlib
+import json
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
@@ -114,3 +116,13 @@ def test_demo_pages_are_served_but_starter_endpoints_hidden_from_docs():
     assert client.get("/").status_code == 200
     assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
     assert "cache-control" not in client.get("/api/health").headers
+
+
+def test_extension_id_in_run_demo_matches_manifest_key():
+    """The pinned manifest key and the origin that run_demo.bat allows must describe the same extension."""
+    manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+    digest = hashlib.sha256(base64.b64decode(manifest["key"])).digest()[:16]
+    extension_id = "".join(chr(ord("a") + int(nibble, 16)) for nibble in digest.hex())
+    launcher = (ROOT / "run_demo.bat").read_text(encoding="ascii")
+    assert f"chrome-extension://{extension_id}" in launcher
+    assert manifest["host_permissions"] == ["http://127.0.0.1:8000/*"]

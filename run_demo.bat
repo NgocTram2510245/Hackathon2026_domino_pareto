@@ -29,6 +29,8 @@ rem Demo luon dung registry tong hop (school.localhost, impostor.localhost...)
 rem va tat mock. GEMINI_API_KEY (neu co) van doc tu backend\.env.
 set "TRUSTGATE_DATA_MODE=demo"
 set "TRUSTGATE_ENABLE_MOCKS=0"
+rem Chrome Extension (ID fixed by the key in extension\manifest.json) may call the API.
+set "TRUSTGATE_ALLOWED_ORIGINS=http://127.0.0.1:8000,http://localhost:8000,chrome-extension://cldiglkommcdeedljhpenjfkhhmfonpi"
 
 echo [3/3] Khoi dong TrustGate tai http://127.0.0.1:8000 (chi may nay truy cap duoc)
 echo.

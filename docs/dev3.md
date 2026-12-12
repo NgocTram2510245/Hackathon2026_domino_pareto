@@ -38,6 +38,8 @@ Web App có 4 nút "Chạy thử kịch bản demo" với đúng nội dung này
 
 **Quyền:** `activeTab` và `scripting`. `host_permissions` chỉ gồm `http://127.0.0.1:8000/*`. Extension chỉ quét khi người dùng bấm nút.
 
+**ID cố định:** `manifest.json` có trường `key` (khóa công khai) nên mọi máy cài *Load unpacked* đều ra cùng ID `cldiglkommcdeedljhpenjfkhhmfonpi`. `run_demo.bat` đưa `chrome-extension://<ID>` vào `TRUSTGATE_ALLOWED_ORIGINS` của server, phòng khi Chrome kiểm tra CORS với trang popup. Nếu bạn chạy server theo cách khác, thêm origin này vào biến môi trường đó. Đổi `key` thì phải đổi ID ở `run_demo.bat` (test `tests/test_demo_pages.py` sẽ báo nếu hai nơi lệch nhau).
+
 **Extension đọc gì:**
 - URL trang, đã bỏ phần `#...`.
 - Chữ đang hiển thị trong `main`/`article`. Bỏ qua menu, header, footer, sidebar, nút bấm, ô nhập, phần bị ẩn, và toàn bộ form đăng nhập/OTP. Tối đa 10.000 ký tự, mỗi đoạn cách nhau một dòng trống.
@@ -85,6 +87,6 @@ Web App có 4 nút "Chạy thử kịch bản demo" với đúng nội dung này
 
 ## 6. Giới hạn đã biết
 
-- QR động (`DEMO-UTE`, MSSV trong mã tham chiếu) chưa được nối vào API (mục D5). Web App đã hiển thị các trường `description`, `student_id`, `payment_reference` nếu API trả về, nhưng chưa có kịch bản demo cho QR động.
+- QR động (`DEMO-UTE`, MSSV trong mã tham chiếu) đã được Trâm nối vào API (commit `60881fa`) và chạy ở chế độ demo. API **che** MSSV, mã hóa đơn, mã tham chiếu và nội dung chuyển khoản (`[đã ẩn]`) sau khi so khớp, nên Web App chỉ ghi "Đã ẩn" cùng kết quả khớp/không khớp. Chưa có nút demo cho QR động. Muốn thử: dán nội dung trong `demo/dynamic/SV001.json` và chọn ảnh `demo/assets/dynamic/SV001.png`; ảnh `other-student.png` ra RED.
 - Chạy ở `TRUSTGATE_DATA_MODE=official` thì các trang demo ra YELLOW. Đây là đúng thiết kế: danh mục chính thức không có `*.localhost`.
 - Popup của Chrome tự đóng khi mất focus. Nếu lỡ đóng giữa chừng, mở lại và quét lại.

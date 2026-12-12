@@ -44,7 +44,7 @@ return ScanResponse.model_validate(result)
 
 ## Response và quy tắc quyết định
 
-`ScanResponse` trả `status`, `summary`, `recommendation`, `university`, `data_mode`, `domain`, `extracted`, `qr`, `checks`, `evidence`, `extraction_source` và `processing_time_ms`. Giữ các trường nullable của QR khi serialize, gồm `reason`, `url`, `account`, `bank_bin`, `amount`, `crc_valid`, `description` (nội dung chuyển khoản), `initiation_method` (`11` QR tĩnh, `12` QR động), `invoice_reference`, `payment_reference` và `student_id`. Ghi nguồn trích xuất thực tế; với request chỉ có URL, nguồn trích xuất có thể là `null`.
+`ScanResponse` trả `status`, `summary`, `recommendation`, `university`, `data_mode`, `domain`, `extracted`, `qr`, `checks`, `evidence`, `extraction_source` và `processing_time_ms`. Giữ các trường nullable của QR khi serialize, gồm `reason`, `url`, `account`, `bank_bin`, `amount`, `crc_valid`, `description` (nội dung chuyển khoản), `initiation_method` (`11` QR tĩnh, `12` QR động), `invoice_reference`, `payment_reference` và `student_id` (giá trị định danh hiển thị `[đã ẩn]`, xem mục trường động bên dưới). Ghi nguồn trích xuất thực tế; với request chỉ có URL, nguồn trích xuất có thể là `null`.
 
 Trong chế độ `official`, backend đối chiếu tên trường trích xuất với alias trong registry. Khi xác định được trường, server đọc URL tài liệu học phí HTTPS đã cấu hình sẵn, hỗ trợ HTML và PDF có lớp văn bản. URL người dùng nhập tiếp tục được phân tích cục bộ. Server đọc trực tiếp nguồn đã đăng ký và dừng khi nguồn chuyển hướng. Kết quả có `OFFICIAL_TUITION_GUIDANCE` và bằng chứng `OFFICIAL_DOCUMENT` kèm `source_url`, `quote`, `retrieved_at` nếu lấy được nội dung đối chứng. Nguồn tạm thời không truy cập được hoặc thiếu đoạn đối chứng trả `UNKNOWN`.
 
