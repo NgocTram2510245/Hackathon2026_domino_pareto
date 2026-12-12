@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from typing import Literal
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
@@ -15,11 +18,21 @@ from sqlalchemy.orm import Session
 from backend.database import get_db, init_db
 from backend.models import AuditLog, IngestionJob, RecordItem
 from backend.pipeline import build_dashboard_summary, ingest_records, parse_csv_bytes
-from backend.schemas import DashboardSummaryResponse, IngestBatchRequest, IngestJobResponse, RecordItemResponse
+from backend.schemas import (
+    DashboardSummaryResponse,
+    IngestBatchRequest,
+    IngestJobResponse,
+    RecordItemResponse,
+    ScanRequest,
+    ScanResponse,
+    UniversitySummary,
+)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
 DEMO_CSV = ROOT_DIR / "data" / "sample_seed.csv"
+MOCK_RESPONSES = Path(__file__).with_name("fixtures") / "mock_response.json"
+MockScenario = Literal["RED", "YELLOW", "GREEN", "YELLOW_MANUAL_NO_QR", "YELLOW_UNLINKED_QR"]
 
 
 @asynccontextmanager
@@ -29,8 +42,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Hackathon HCMUTE 2026 — Data-Centric Backend API",
-    description="Starter kit: Ingestion + Validation + Deduplication + Hybrid SQL/Rules + AI Cache/Fallback",
+    title="TrustGate AI — Hackathon HCMUTE 2026",
+    description="TrustGate scan contract and development fixtures, alongside the starter ingestion API.",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -42,6 +55,43 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path.rstrip("/") != "/api/scan":
+        return await request_validation_exception_handler(request, exc)
+    # Keep validation details without echoing page text, URLs, or image data.
+    return JSONResponse(
+        status_code=422,
+        content={"detail": [{key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()]},
+    )
+
+
+@app.get("/api/health", tags=["TrustGate"])
+def trustgate_health():
+    return {"status": "ok", "service": "trustgate-ai"}
+
+
+@app.get("/api/universities", response_model=list[UniversitySummary], tags=["TrustGate"])
+def api_universities():
+    return []
+
+
+@app.post(
+    "/api/scan",
+    response_model=ScanResponse,
+    tags=["TrustGate"],
+    responses={501: {"description": "The real verification pipeline is not available yet."}},
+)
+def api_scan(
+    payload: ScanRequest,
+    mock: MockScenario | None = Query(default=None, description="Select a synthetic response for UI development."),
+):
+    if mock is None:
+        raise HTTPException(status_code=501, detail="Verification pipeline is not available yet")
+    fixtures = json.loads(MOCK_RESPONSES.read_text(encoding="utf-8"))
+    return fixtures[mock]
 
 
 def serialize_item(item: RecordItem) -> RecordItemResponse:

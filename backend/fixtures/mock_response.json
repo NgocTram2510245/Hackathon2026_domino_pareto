@@ -1,0 +1,139 @@
+{
+  "RED": {
+    "status": "RED",
+    "university": "Trường Đại học Demo",
+    "summary": "Mock: tài khoản trong QR khác tài khoản trên trang.",
+    "data_mode": "demo",
+    "extraction_source": null,
+    "domain": {"url": "https://university.example/payment", "hostname": "university.example", "status": "MATCH"},
+    "extracted": {
+      "university_id": "DEMO",
+      "university_name": "Trường Đại học Demo",
+      "action": "PAY_TUITION",
+      "purpose": "TUITION",
+      "method": "VIETQR",
+      "amount": 12500000,
+      "account": "DEMO_ACCOUNT_A",
+      "evidence_quotes": {"account": "Số tài khoản: DEMO_ACCOUNT_A", "amount": "Học phí: 12.500.000 VND"}
+    },
+    "qr": {"status": "DECODED", "type": "VIETQR", "account": "DEMO_ACCOUNT_B", "amount": 12500000, "crc_valid": true},
+    "checks": [
+      {"code": "PAGE_DOMAIN", "status": "PASS", "expected": "university.example", "actual": "university.example", "message": "Tên miền khớp dữ liệu đối chứng mô phỏng.", "evidence_ids": ["KB_01"]},
+      {
+        "code": "QR_ACCOUNT_MISMATCH",
+        "status": "MISMATCH",
+        "expected": "DEMO_ACCOUNT_A",
+        "actual": "DEMO_ACCOUNT_B",
+        "message": "Tài khoản trong QR khác với tài khoản hiển thị trên trang.",
+        "evidence_ids": ["WEB_01", "QR_01"]
+      }
+    ],
+    "evidence": [
+      {"id": "WEB_01", "source": "WEBSITE_TEXT", "field": "account", "value": "DEMO_ACCOUNT_A", "quote": "Số tài khoản: DEMO_ACCOUNT_A", "synthetic": true},
+      {"id": "QR_01", "source": "QR_DECODER", "field": "account", "value": "DEMO_ACCOUNT_B", "synthetic": true},
+      {"id": "KB_01", "source": "KNOWLEDGE_BASE", "field": "hostname", "value": "university.example", "scope": "DEMO", "synthetic": true}
+    ],
+    "recommendation": "Tạm dừng thanh toán và xác minh qua kênh chính thức của trường."
+  },
+  "YELLOW": {
+    "status": "YELLOW",
+    "university": null,
+    "summary": "Mock: tên miền khớp, cần QR để xác minh đích thanh toán.",
+    "data_mode": "demo",
+    "extraction_source": null,
+    "domain": {"url": "https://university.example/payment", "hostname": "university.example", "status": "MATCH"},
+    "extracted": {},
+    "qr": {"status": "NOT_PROVIDED"},
+    "checks": [
+      {"code": "PAGE_DOMAIN", "status": "PASS", "message": "Tên miền khớp dữ liệu đối chứng mô phỏng.", "evidence_ids": ["KB_01"]}
+    ],
+    "evidence": [
+      {"id": "KB_01", "source": "KNOWLEDGE_BASE", "field": "hostname", "value": "university.example", "scope": "DEMO", "synthetic": true}
+    ],
+    "recommendation": "Đối chiếu hướng dẫn thanh toán trên kênh chính thức của trường."
+  },
+  "GREEN": {
+    "status": "GREEN",
+    "university": "Trường Đại học Demo",
+    "summary": "Mock: dữ liệu khớp trong phạm vi kiểm tra.",
+    "data_mode": "demo",
+    "extraction_source": null,
+    "domain": {"url": "https://university.example/payment", "hostname": "university.example", "status": "MATCH"},
+    "extracted": {
+      "university_id": "DEMO",
+      "university_name": "Trường Đại học Demo",
+      "action": "PAY_TUITION",
+      "purpose": "TUITION",
+      "method": "VIETQR",
+      "amount": 12500000,
+      "account": "DEMO_ACCOUNT_A",
+      "evidence_quotes": {"account": "Số tài khoản: DEMO_ACCOUNT_A", "amount": "Học phí: 12.500.000 VND"}
+    },
+    "qr": {"status": "DECODED", "type": "VIETQR", "account": "DEMO_ACCOUNT_A", "amount": 12500000, "crc_valid": true},
+    "checks": [
+      {"code": "PAGE_DOMAIN", "status": "PASS", "expected": "university.example", "actual": "university.example", "message": "Tên miền khớp dữ liệu đối chứng mô phỏng.", "evidence_ids": ["KB_01"]},
+      {"code": "QR_ACCOUNT_MISMATCH", "status": "PASS", "expected": "DEMO_ACCOUNT_A", "actual": "DEMO_ACCOUNT_A", "message": "Tài khoản QR khớp với tài khoản hiển thị và dữ liệu đối chứng mô phỏng.", "evidence_ids": ["WEB_01", "QR_01", "KB_02"]}
+    ],
+    "evidence": [
+      {"id": "WEB_01", "source": "WEBSITE_TEXT", "field": "account", "value": "DEMO_ACCOUNT_A", "quote": "Số tài khoản: DEMO_ACCOUNT_A", "synthetic": true},
+      {"id": "QR_01", "source": "QR_DECODER", "field": "account", "value": "DEMO_ACCOUNT_A", "synthetic": true},
+      {"id": "KB_01", "source": "KNOWLEDGE_BASE", "field": "hostname", "value": "university.example", "scope": "DEMO", "synthetic": true},
+      {"id": "KB_02", "source": "KNOWLEDGE_BASE", "field": "account", "value": "DEMO_ACCOUNT_A", "scope": "DEMO", "synthetic": true}
+    ],
+    "recommendation": "Kiểm tra lại thông tin người nhận trước khi thanh toán."
+  },
+  "YELLOW_MANUAL_NO_QR": {
+    "status": "YELLOW",
+    "university": "Trường Đại học Demo",
+    "summary": "Mock: có hướng dẫn chuyển khoản, cần QR để xác minh đích thanh toán.",
+    "data_mode": "demo",
+    "extraction_source": null,
+    "domain": {"url": "https://university.example/payment", "hostname": "university.example", "status": "MATCH"},
+    "extracted": {
+      "university_id": "DEMO",
+      "university_name": "Trường Đại học Demo",
+      "action": "PAY_TUITION",
+      "purpose": "TUITION",
+      "method": "BANK_TRANSFER",
+      "account": "DEMO_ACCOUNT_A",
+      "evidence_quotes": {"method": "Chuyển khoản", "account": "Số tài khoản: DEMO_ACCOUNT_A"}
+    },
+    "qr": {"status": "NOT_PROVIDED"},
+    "checks": [
+      {"code": "PAGE_DOMAIN", "status": "PASS", "message": "Tên miền khớp dữ liệu đối chứng mô phỏng.", "evidence_ids": ["KB_01"]}
+    ],
+    "evidence": [
+      {"id": "WEB_01", "source": "WEBSITE_TEXT", "field": "account", "value": "DEMO_ACCOUNT_A", "quote": "Số tài khoản: DEMO_ACCOUNT_A", "synthetic": true},
+      {"id": "KB_01", "source": "KNOWLEDGE_BASE", "field": "hostname", "value": "university.example", "scope": "DEMO", "synthetic": true}
+    ],
+    "recommendation": "Đối chiếu hướng dẫn và đích thanh toán qua kênh chính thức của trường."
+  },
+  "YELLOW_UNLINKED_QR": {
+    "status": "YELLOW",
+    "university": "Trường Đại học Demo",
+    "summary": "Mock: đã đọc QR, cần xác định mã thuộc khoản thu nào.",
+    "data_mode": "demo",
+    "extraction_source": null,
+    "domain": {"url": "https://university.example/partner/payment", "hostname": "university.example", "status": "MATCH"},
+    "extracted": {
+      "university_id": "DEMO",
+      "university_name": "Trường Đại học Demo",
+      "action": "PAY_TUITION",
+      "purpose": "TUITION",
+      "method": "VIETQR",
+      "account": "DEMO_ACCOUNT_A",
+      "evidence_quotes": {"account": "Số tài khoản: DEMO_ACCOUNT_A"}
+    },
+    "qr": {"status": "DECODED", "type": "VIETQR", "account": "DEMO_ACCOUNT_A", "crc_valid": true},
+    "checks": [
+      {"code": "PAGE_DOMAIN", "status": "PASS", "message": "Kênh thanh toán khớp dữ liệu đối chứng mô phỏng.", "evidence_ids": ["KB_01"]},
+      {"code": "QR_ACCOUNT_MISMATCH", "status": "UNKNOWN", "message": "Chưa xác định mã QR thuộc cùng khoản thu với thông tin hiển thị.", "evidence_ids": ["WEB_01", "QR_01"]}
+    ],
+    "evidence": [
+      {"id": "WEB_01", "source": "WEBSITE_TEXT", "field": "account", "value": "DEMO_ACCOUNT_A", "quote": "Số tài khoản: DEMO_ACCOUNT_A", "synthetic": true},
+      {"id": "QR_01", "source": "QR_DECODER", "field": "account", "value": "DEMO_ACCOUNT_A", "synthetic": true},
+      {"id": "KB_01", "source": "KNOWLEDGE_BASE", "field": "hostname", "value": "university.example", "scope": "DEMO", "synthetic": true}
+    ],
+    "recommendation": "Chọn đúng khoản thu và đối chiếu mã QR đi kèm trước khi thanh toán."
+  }
+}

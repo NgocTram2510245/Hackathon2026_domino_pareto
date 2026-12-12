@@ -1,0 +1,12 @@
+{
+  "422": {
+    "detail": [
+      {
+        "type": "value_error",
+        "loc": ["body"],
+        "msg": "Value error, Provide at least one of url, page_text or qr_image_base64"
+      }
+    ]
+  },
+  "501": {"detail": "Verification pipeline is not available yet"}
+}

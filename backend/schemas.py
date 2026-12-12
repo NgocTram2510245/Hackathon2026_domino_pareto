@@ -1,10 +1,180 @@
-"""Pydantic v2 request/response contracts (adapt fields after 10:00 topic lock)."""
+"""Pydantic v2 contracts for TrustGate and the starter endpoints."""
 
 from __future__ import annotations
 
+from base64 import b64decode
+from binascii import Error as Base64Error
 from datetime import datetime
-from typing import Any
-from pydantic import BaseModel, Field, field_validator
+from io import BytesIO
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+from PIL import Image
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+MAX_QR_BYTES = 3 * 1024 * 1024
+MAX_QR_PIXELS = 16_000_000
+MAX_QR_BASE64_LENGTH = 4 * ((MAX_QR_BYTES + 2) // 3) + len("data:image/jpeg;base64,")
+QR_DATA_URIS = {"data:image/png;base64": "PNG", "data:image/jpeg;base64": "JPEG"}
+
+ScanStatus = Literal["RED", "YELLOW", "GREEN"]
+PaymentMethod = Literal["VIETQR", "BANK_TRANSFER", "PAYMENT_URL"]
+
+
+class ScanRequest(BaseModel):
+    source: Literal["web", "extension"]
+    url: str | None = Field(default=None, max_length=2048)
+    page_text: str | None = Field(default=None, max_length=10_000)
+    qr_image_base64: str | None = Field(
+        default=None,
+        max_length=MAX_QR_BASE64_LENGTH,
+        description="Raw base64 or a PNG/JPEG data URI. Maximum 3 MiB and 16 million pixels.",
+    )
+
+    @field_validator("url", "page_text", "qr_image_base64", mode="before")
+    @classmethod
+    def blank_as_none(cls, value: Any) -> Any:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        try:
+            parsed = urlsplit(value)
+            # Accessing port also checks malformed and out-of-range ports.
+            port = parsed.port
+        except ValueError:
+            raise ValueError("URL must be an absolute HTTP(S) URL") from None
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username is not None
+            or port == 0
+            or "\\" in value
+            or any(char.isspace() or ord(char) < 32 for char in value)
+        ):
+            raise ValueError("URL must be an absolute HTTP(S) URL without credentials")
+        return value
+
+    @field_validator("qr_image_base64")
+    @classmethod
+    def validate_qr_image(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        encoded = value
+        declared_format = None
+        if value.startswith("data:"):
+            metadata, _, encoded = value.partition(",")
+            declared_format = QR_DATA_URIS.get(metadata)
+            if not declared_format:
+                raise ValueError("QR data URI must contain a base64 PNG or JPEG")
+        try:
+            image_bytes = b64decode(encoded, validate=True)
+        except (Base64Error, ValueError):
+            raise ValueError("QR image must contain valid base64") from None
+        if not image_bytes or len(image_bytes) > MAX_QR_BYTES:
+            raise ValueError("QR image must contain data and be at most 3 MiB")
+
+        try:
+            with Image.open(BytesIO(image_bytes), formats=("PNG", "JPEG")) as image:
+                if declared_format is not None and image.format != declared_format:
+                    raise ValueError("QR image format must match its data URI")
+                if image.width * image.height > MAX_QR_PIXELS:
+                    raise ValueError("QR image must be at most 16 million pixels")
+                image.load()
+        except Image.DecompressionBombError:
+            raise ValueError("QR image must be at most 16 million pixels") from None
+        except (OSError, SyntaxError):
+            raise ValueError("QR image must be a valid PNG or JPEG") from None
+        return value
+
+    @model_validator(mode="after")
+    def require_scan_input(self) -> ScanRequest:
+        if not any((self.url, self.page_text, self.qr_image_base64)):
+            raise ValueError("Provide at least one of url, page_text or qr_image_base64")
+        return self
+
+
+class DomainResult(BaseModel):
+    url: str | None = Field(default=None, description="Original page URL, including the partner path if present.")
+    hostname: str | None = None
+    status: Literal["MATCH", "MISMATCH", "UNKNOWN"]
+
+
+class PaymentContext(BaseModel):
+    university_id: str | None = None
+    university_name: str | None = None
+    action: Literal["PAY_TUITION"] | None = None
+    purpose: Literal["TUITION"] | None = None
+    amount: int | None = Field(default=None, ge=0)
+    method: PaymentMethod | None = None
+    recipient: str | None = None
+    account: str | None = None
+    bank: str | None = None
+    bank_bin: str | None = None
+    evidence_quotes: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("method", mode="before")
+    @classmethod
+    def normalize_method_alias(cls, value: Any) -> Any:
+        return "PAYMENT_URL" if value == "URL" else value
+
+
+class QRResult(BaseModel):
+    status: Literal["DECODED", "UNREADABLE", "INVALID_IMAGE", "UNSUPPORTED", "NOT_PROVIDED"]
+    type: Literal["VIETQR", "URL", "TEXT", "UNSUPPORTED"] | None = None
+    account: str | None = None
+    bank_bin: str | None = None
+    amount: int | None = Field(default=None, ge=0)
+    crc_valid: bool | None = None
+    url: str | None = None
+
+
+class VerificationCheck(BaseModel):
+    code: str
+    status: Literal["PASS", "MISMATCH", "UNKNOWN"]
+    expected: str | int | None = None
+    actual: str | int | None = None
+    message: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class EvidenceRecord(BaseModel):
+    id: str
+    source: Literal["WEBSITE_TEXT", "QR_DECODER", "KNOWLEDGE_BASE"]
+    field: str
+    value: str | int
+    quote: str | None = None
+    source_url: str | None = None
+    verified_at: str | None = None
+    valid_until: str | None = None
+    scope: str | None = None
+    synthetic: bool = False
+
+
+class ScanResponse(BaseModel):
+    status: ScanStatus
+    university: str | None = None
+    summary: str
+    extraction_source: Literal["llm", "fallback"] | None = None
+    data_mode: Literal["demo", "official"]
+    domain: DomainResult
+    extracted: PaymentContext
+    qr: QRResult
+    checks: list[VerificationCheck] = Field(default_factory=list)
+    evidence: list[EvidenceRecord] = Field(default_factory=list)
+    recommendation: str
+    processing_time_ms: int | None = Field(default=None, ge=0)
+
+
+class UniversitySummary(BaseModel):
+    id: str
+    name: str
 
 
 class RawRecordInput(BaseModel):
