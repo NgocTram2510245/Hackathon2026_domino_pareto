@@ -13,6 +13,8 @@ WARNINGS = {
     "GREEN": ("Các thông tin trong phạm vi kiểm tra khớp nhau", "Đối chiếu lại thông tin trên ứng dụng ngân hàng trước khi xác nhận."),
 }
 FIELD_NAMES = {"account": "Tài khoản", "bank_bin": "BIN ngân hàng", "amount": "Số tiền"}
+DYNAMIC_FIELDS = {"student_id": "MSSV", "invoice_reference": "Mã hóa đơn",
+                  "payment_reference": "Mã tham chiếu", "description": "Nội dung chuyển khoản"}
 QR_WARNINGS = {
     "SELECT_ONE_QR": "Ảnh chứa nhiều mã QR. Hãy cắt ảnh chỉ còn mã của khoản đang kiểm tra.",
     "INVALID_CRC": "CRC không khớp. Hãy lấy lại mã từ thông báo gốc.",
@@ -167,9 +169,12 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
             check("URL_PAYMENT_DETAILS", "UNKNOWN", None, None,
                   "URL chưa cung cấp dữ liệu để đối chiếu tài khoản hoặc số tiền.", qr_ref)
     if transfer and selected:
-        required.update({"QR_ACCOUNT_PASS", "QR_DESTINATION"})
+        required.add("QR_DESTINATION")
+        dynamic = qr.get("initiation_method") == "12"
         for field, label in FIELD_NAMES.items():
             expected, actual = extracted.get(field), qr.get(field)
+            if field == "account" and expected is None and not quotes.get("account"):
+                continue  # QR_DESTINATION still requires a current full BIN/account match.
             ref = web(field)
             extra_refs = []
             bank_named = field == "bank_bin" and bool(extracted.get("bank"))
@@ -193,7 +198,7 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
             # A static QR may let the payer enter the amount. A quoted amount
             # or a required amount must still be checked before returning GREEN.
             if field != "account" and expected is None and not bank_named and not (
-                    field == "amount" and (actual is not None or extracted.get("amount_required") is True)):
+                    field == "amount" and (dynamic or actual is not None or extracted.get("amount_required") is True)):
                 continue
             status = "UNKNOWN"
             value_type = int if field == "amount" else str
@@ -205,6 +210,28 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
             field_ref = book.add("QR", "QR_DECODER", field, actual, crc_valid=True) if actual is not None else qr_ref
             check(f"QR_{name}_{status}", status, expected, actual,
                   f"{label} trên trang và trong QR {relation}.", ref, *extra_refs, field_ref)
+
+        if dynamic:
+            for field, label in DYNAMIC_FIELDS.items():
+                rule = university.reference_format if tuition and university and field == "student_id" else None
+                expected = extracted.get(field)
+                if expected is None and not rule:
+                    continue
+                ref = web(field)
+                actual = qr.get(field)
+                format_ref = None
+                if field == "student_id":
+                    actual = university.student_from_reference(qr.get("payment_reference"), today) if rule else None
+                    if rule:
+                        source = university.source_record(rule)
+                        format_ref = book.citation(source, rule.pattern) if source else None
+                status = "UNKNOWN"
+                if ref and isinstance(expected, str) and expected.strip() and actual:
+                    status = "PASS" if expected == actual else "MISMATCH"
+                code = "QR_" + field.upper()
+                required.add(code)
+                check(code, status, expected, actual,
+                      f"{label} của khoản học phí trên trang và trong QR: {status}.", ref, qr_ref, format_ref)
 
         pair = {"bank_bin": qr.get("bank_bin"), "account": qr.get("account")}
         verified = None

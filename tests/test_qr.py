@@ -23,14 +23,38 @@ def with_crc(body):
 
 def test_static_without_amount():
     qr = parse_vietqr(BODY + "6304B4AA")
+    assert qr["initiation_method"] == "11"
     assert (qr["status"], qr["account"], qr["bank_bin"], qr["amount"]) == (
         "DECODED", "000DEMOA", "000000", None)
+
+
+def test_dynamic_account_vector_from_napas_section_6_1_3():
+    qr = parse_vietqr("00020101021238570010A00000072701270006970403011300110123456780208"
+                      "QRIBFTTA530370454061800005802VN62340107NPS68690819thanh toan don hang63042E2E")
+    assert (qr["initiation_method"], qr["crc_valid"], qr["amount"]) == ("12", True, 180000)
+    assert (qr["invoice_reference"], qr["description"]) == ("NPS6869", "thanh toan don hang")
+    assert qr["payment_reference"] is None and qr["student_id"] is None
+
+
+def test_dynamic_optional_and_prompted_fields_are_unknown():
+    qr = parse_vietqr(with_crc(BODY.replace("010211", "010212") + "62070503***"))
+    assert qr["status"] == "DECODED" and qr["initiation_method"] == "12"
+    assert all(qr[key] is None for key in ("student_id", "payment_reference", "amount", "description"))
+
+
+@pytest.mark.parametrize("image,reason,crc", [("bad-crc", "INVALID_CRC", False),
+                                            ("unsupported", "UNSUPPORTED_SERVICE", True)])
+def test_unusable_dynamic_image_discloses_no_payment_fields(image, reason, crc):
+    qr = decode_qr((ASSETS / "dynamic" / f"{image}.png").read_bytes())
+    assert (qr["status"], qr["reason"], qr["crc_valid"]) == ("UNSUPPORTED", reason, crc)
+    assert all(qr[k] is None for k in ("account", "bank_bin", "amount", "description",
+                                       "payment_reference", "invoice_reference", "student_id"))
 
 
 @pytest.mark.parametrize("body", [
     BODY.replace("3852", "3851"), BODY + "5303704", BODY.replace("0108", "0008"),
     BODY.replace("A000000727", "A000000000"), BODY.replace("QRIBFTTA", "QRIBFTTC"),
-    BODY.replace("010211", "010212"), BODY.replace("5303704", "5303840"),
+    BODY.replace("010211", "010213"), BODY.replace("5303704", "5303840"),
     BODY.replace("5802VN", ""), BODY + "5403NaN", BODY + "54010",
     BODY + "54031.5", BODY.replace("0006000000", "0006ABCDEF"), BODY + "62040805",
     BODY + "63041234", BODY + "550202", BODY.replace("010211", ""),

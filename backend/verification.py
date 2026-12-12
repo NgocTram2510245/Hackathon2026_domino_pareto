@@ -27,6 +27,10 @@ def verify_payment(domain: dict | BaseModel | None, extracted: dict | BaseModel 
         matches = [s for s in load_universities(mode=mode) if check_location(url, s, today)[0] == "PASS"]
         school = matches[0] if len(matches) == 1 else None
     qr = decode_qr(qr_image_base64)
+    quotes = (extracted or {}).get("evidence_quotes") or {}
+    if (same_payment_request is True and school_id and school and qr.get("initiation_method") == "12"
+            and (quotes.get("university_id") or quotes.get("university_name"))):
+        qr["student_id"] = school.student_from_reference(qr["payment_reference"], today or date.today())
     verdict = verify_consistency(domain, extracted, qr, school, today=today,
                                  same_payment_request=same_payment_request)
     return dict(data_mode=mode, university=school.name if school else None,
