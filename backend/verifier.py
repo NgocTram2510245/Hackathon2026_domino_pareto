@@ -47,7 +47,7 @@ def check_location(url, school, today=None, *, destination=False):
     try:
         parts = urlsplit(url)
         host = (parts.hostname or "").rstrip(".").encode("idna").decode("ascii").lower()
-        local_demo = host.endswith(".localhost") and any(s.synthetic for s in school.evidence)
+        local_demo = host.endswith((".localhost", ".test")) and any(s.synthetic for s in school.evidence)
         schemes = {"https", "http"} if local_demo else {"https"}
         if parts.scheme not in {"http", "https"} or parts.username is not None or parts.password is not None:
             return "UNKNOWN", None

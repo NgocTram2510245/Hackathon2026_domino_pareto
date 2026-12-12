@@ -9,8 +9,13 @@ from backend.knowledge_base import University
 from backend.llm_provider import extract_with_gemini
 from backend.schemas import PaymentContext
 
-ACCOUNT = re.compile(r"\b(?:số\s+tài\s+khoản|tài\s+khoản|STK)\b\s*[:：]?\s*(\d[A-Z0-9]{4,18})(?![\w-])", re.I)
-BIN = re.compile(r"\b(?:mã\s+)?BIN\b\s*[:：]?\s*([0-9]{6})(?![\w-])", re.I)
+ACCOUNT = re.compile(
+    r"\b(?:số\s+tài\s+khoản|tài\s+khoản|STK)\b"
+    r"(?:\s+(?:thụ\s+hưởng|nhận(?:\s+tiền)?|trong\s+định\s+dạng\s+Viet\s*QR))?"
+    r"\s*[:：]?\s*((?-i:(?=[A-Z0-9]*\d)[A-Z0-9]{5,19}))(?![\w-])",
+    re.I,
+)
+BIN = re.compile(r"\b(?:mã\s+)?BIN\b\s*[:：]?\s*(?:[A-Z0-9_-]{2,30}\s*/\s*)?([0-9]{6})(?![\w-])", re.I)
 AMOUNT = re.compile(
     r"(?<![\w.,])([0-9]{1,3}(?P<sep>[., \u00a0])[0-9]{3}(?:(?P=sep)[0-9]{3})*|[0-9]+)"
     r"\s*(?:VNĐ|VND|đồng|₫|đ)(?!\w)",
@@ -23,10 +28,22 @@ TUITION = re.compile(
 BANK = re.compile(r"\bngân\s+hàng\s*[:：]\s*([^\r\n,;.!?]{2,80})", re.I)
 RECIPIENT = re.compile(r"\b(?:người\s+nhận|người\s+thụ\s+hưởng|chủ\s+tài\s+khoản)\s*[:：]\s*([^\r\n,;.!?]{2,100})", re.I)
 LOCAL_REFERENCES = {
-    "student_id": re.compile(r"\b(?:MSSV|MSV|mã\s+sinh\s+viên)\s*[:：]?\s*([A-Z0-9][A-Z0-9_-]{2,39})(?![\w-])", re.I),
+    "student_id": re.compile(
+        r"\b(?:MSSV|MSV|mã\s+sinh\s+viên)(?:\s+(?:thử\s+nghiệm|mẫu|demo))?\s*[:：]?\s*"
+        r"((?-i:(?=[A-Z0-9_-]*\d)[A-Z0-9][A-Z0-9_-]{2,39}))(?![\w-])",
+        re.I,
+    ),
     "invoice_reference": re.compile(r"\b(?:mã\s+)?hóa\s+đơn\s*[:：]?\s*([A-Z0-9][A-Z0-9_-]{2,39})(?![\w-])", re.I),
-    "payment_reference": re.compile(r"\b(?:mã|số)\s+tham\s+chiếu(?:\s+thanh\s+toán)?\s*[:：]?\s*([A-Z0-9][A-Z0-9_-]{2,39})(?![\w-])", re.I),
-    "description": re.compile(r"\bnội\s+dung\s+chuyển\s+khoản\s*[:：]\s*([^\r\n,;.!?]{1,120})", re.I),
+    "payment_reference": re.compile(
+        r"\b(?:mã|số)\s+(?:tham\s+chiếu(?:\s+thanh\s+toán)?|giao\s+dịch(?:\s+(?:demo|thử\s+nghiệm))?)"
+        r"\s*[:：]?\s*([A-Z0-9][A-Z0-9_-]{2,39})(?![\w-])",
+        re.I,
+    ),
+    "description": re.compile(
+        r"\bnội\s+dung\s+(?:chuyển\s+khoản\s*[:：]\s*|(?:chuyển\s+khoản|thanh\s+toán)\s*\n\s*\n\s*)"
+        r"([^\r\n,;.!?]{1,120})",
+        re.I,
+    ),
 }
 METHODS = {
     "VIETQR": re.compile(r"\bViet\s*QR\b", re.I),

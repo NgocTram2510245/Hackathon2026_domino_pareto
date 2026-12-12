@@ -34,5 +34,33 @@
       {"id":"fees","source_url":null,"verified_at":"2026-12-12","valid_until":null,"scope":"tuition_account","synthetic":true,"note":"Cặp BIN và tài khoản tổng hợp trong demo. Đây là danh sách mở."},
       {"id":"ref","source_url":null,"verified_at":"2026-12-12","valid_until":null,"scope":"reference_format","synthetic":true,"note":"Tag 62.05 dùng mẫu FEE-MSSV-số khoản. Đối chiếu nhóm student_id với MSSV được hiển thị."}
     ]
+  },
+  {
+    "id": "DEMO-KTM",
+    "name": "Trường Đại học Kỹ thuật Mẫu",
+    "aliases": ["Đại học Kỹ thuật Mẫu", "ĐH Kỹ thuật Mẫu"],
+    "official_domains": [
+      {"hostname": "official.university.test", "evidence_id": "ktm-host"},
+      {"hostname": "official.university.localhost", "evidence_id": "ktm-host"}
+    ],
+    "payment_channels": [],
+    "verified_accounts": [
+      {"bank_bin": "000000", "account": "TEST001", "evidence_id": "ktm-account"}
+    ],
+    "account_policy": {
+      "kind": "exclusive_accounts",
+      "evidence_id": "ktm-policy",
+      "accounts": [{"bank_bin": "000000", "account": "TEST001"}]
+    },
+    "reference_format": {
+      "pattern": "FEE-(?P<student_id>DEMO[0-9]{3})-[0-9]{3}",
+      "evidence_id": "ktm-ref"
+    },
+    "evidence": [
+      {"id": "ktm-host", "scope": "domain", "verified_at": "2026-12-12", "valid_until": null, "source_url": null, "synthetic": true, "note": "Tên miền cổng học phí chính thức trong môi trường mô phỏng."},
+      {"id": "ktm-account", "scope": "tuition_account", "verified_at": "2026-12-12", "valid_until": null, "source_url": null, "synthetic": true, "note": "Cặp BIN 000000 và tài khoản TEST001 công bố cho Trường Đại học Kỹ thuật Mẫu."},
+      {"id": "ktm-policy", "scope": "tuition_policy", "verified_at": "2026-12-12", "valid_until": "2027-06-30", "source_url": null, "synthetic": true, "note": "Tình huống mô phỏng chỉ cho phép tài khoản 000000/TEST001 nhận học phí."},
+      {"id": "ktm-ref", "scope": "reference_format", "verified_at": "2026-12-12", "valid_until": null, "source_url": null, "synthetic": true, "note": "Tag 62.05 dùng mẫu FEE-MSSV-số lượt. Đối chiếu nhóm student_id với MSSV hiển thị."}
+    ]
   }
 ]
