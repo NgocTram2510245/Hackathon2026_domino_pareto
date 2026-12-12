@@ -104,6 +104,7 @@ def api_scan(
     result = verify_payment(
         {"url": payload.url, "hostname": hostname}, extraction.context, payload.qr_image_bytes,
         same_payment_request=payload.qr_image_bytes is not None and extraction.same_payment_request,
+        read_official_guidance=True,
     )
     if result["qr"]["status"] == "INVALID_IMAGE":
         raise HTTPException(status_code=422, detail="QR image could not be processed")

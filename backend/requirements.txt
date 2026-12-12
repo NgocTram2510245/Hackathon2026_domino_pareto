@@ -9,3 +9,4 @@ python-dotenv>=1.0.1
 opencv-python-headless>=4.10,<6
 numpy>=1.24,<3
 Pillow>=12.2,<13
+pypdf>=6,<7

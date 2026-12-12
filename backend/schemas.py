@@ -153,12 +153,13 @@ class VerificationCheck(BaseModel):
 
 class EvidenceRecord(BaseModel):
     id: str
-    source: Literal["WEBSITE_TEXT", "PAGE_URL", "QR_DECODER", "KNOWLEDGE_BASE", "BANK_DIRECTORY"]
+    source: Literal["WEBSITE_TEXT", "PAGE_URL", "QR_DECODER", "KNOWLEDGE_BASE", "BANK_DIRECTORY", "OFFICIAL_DOCUMENT"]
     field: str
     value: JsonValue
     quote: str | None = None
     source_url: str | None = None
     verified_at: str | None = None
+    retrieved_at: str | None = None
     valid_until: str | None = None
     scope: str | None = None
     synthetic: bool = False

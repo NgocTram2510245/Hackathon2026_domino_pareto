@@ -27,7 +27,13 @@ METHODS = {
     "BANK_TRANSFER": re.compile(r"\bchuyển\s+khoản(?:\s+thủ\s+công|\s+trực\s+tiếp)?\b", re.I),
     "PAYMENT_URL": re.compile(r"\b(?:liên\s+kết|link|cổng)\s+(?:thanh\s+toán|học\s+phí)\b", re.I),
 }
-DIRECT_TRANSFER = re.compile(r"\bchuyển\s+khoản\s+(?:trực\s+tiếp\s+)?(?:bên\s+)?ngoài\s+cổng\b", re.I)
+DIRECT_TRANSFER = re.compile(
+    r"\b(?:yêu\s+cầu|vui\s+lòng|hãy|bắt\s+buộc|phải)\s+"
+    r"(?:(?:đóng|nộp|thanh\s+toán)\s+học\s+phí\s+bằng\s+)?"
+    r"chuyển\s+khoản\s+(?:trực\s+tiếp\s+)?(?:bên\s+)?ngoài\s+cổng\b",
+    re.I,
+)
+TRANSFER_WARNING = re.compile(r"\b(?:không|cảnh\s+báo|lừa\s+đảo|mạo\s+danh|tin\s+giả)\b", re.I)
 TEXT_QUOTE_PATTERNS = {
     "bank": re.compile(r"\b(?:ngân\s+hàng\s+nhận(?:\s+tiền)?|ngân\s+hàng)\s+(?:là\s*)?[:：]?\s*([^\r\n,;.!?]+)", re.I),
     "recipient": re.compile(r"\b(?:bên\s+thụ\s+hưởng|đơn\s+vị\s+nhận\s+tiền)\s*(?:là\s*)?[:：]?\s*([^\r\n,;.!?]+)", re.I),
@@ -63,8 +69,11 @@ def _page_claims(text: str) -> Claims:
     for method, pattern in METHODS.items():
         if match := pattern.search(text):
             claims.setdefault("method", {})[method] = match[0]
-    if flow := DIRECT_TRANSFER.search(text):
-        claims["payment_flow"] = {"DIRECT_OUTSIDE_PORTAL": flow[0]}
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n", text):
+        flow = DIRECT_TRANSFER.search(sentence)
+        if flow and not TRANSFER_WARNING.search(sentence):
+            claims["payment_flow"] = {"DIRECT_OUTSIDE_PORTAL": flow[0]}
+            break
     return claims
 
 
@@ -96,7 +105,7 @@ def _guard_claims(raw: dict, text: str, deterministic: Claims) -> dict[str, tupl
         if not isinstance(quote, str) or not quote.strip() or len(quote) > 500 or quote not in text:
             continue
         if field == "university_name":
-            if isinstance(value, str) and re.match(r"^(?:Trường\s+)?Đại\s+học\b", value, re.I) and value in quote:
+            if isinstance(value, str) and 3 <= len(value) <= 150 and value in quote:
                 grounded[field] = (value, quote)
             continue
         if field == "method" and value == "URL":
@@ -140,9 +149,19 @@ def extract_payment_context(page_text: str | None, schools: list[University]) ->
         school, quote = next(iter(mentions.values()))
         values.update(university_id=school.id, university_name=quote)
         quotes.update(university_id=quote, university_name=quote)
+        if "university_name" in grounded:
+            name, name_quote = grounded["university_name"]
+            known_names = {
+                " ".join(_fold_name(item).split()) for item in (school.name, *school.aliases)
+            }
+            if " ".join(_fold_name(name).split()) in known_names:
+                values["university_name"], quotes["university_name"] = name, name_quote
+                used_llm = True
     elif not mentions and "university_name" in grounded:
-        values["university_name"], quotes["university_name"] = grounded["university_name"]
-        used_llm = True
+        name, quote = grounded["university_name"]
+        if re.match(r"^(?:Trường\s+)?Đại\s+học\b", name, re.I):
+            values["university_name"], quotes["university_name"] = name, quote
+            used_llm = True
 
     context = PaymentContext(**values, evidence_quotes=quotes)
     period_labels = {match[1].casefold() for match in PAYMENT_PERIOD.finditer(page_text)}

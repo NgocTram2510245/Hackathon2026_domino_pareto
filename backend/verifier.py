@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from backend.evidence_manager import EvidenceBook
 from backend.knowledge_base import Source, University, find_bank
+from backend.official_guidance import OfficialGuidance
 from backend.vietqr_parser import qr_result
 
 WARNINGS = {
@@ -93,7 +94,7 @@ def _page_lookalike(url: str, registry: tuple[University, ...], today: date) -> 
 
 def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | None, university: University | None,
                        *, today: date | None = None, same_payment_request: bool | None = None,
-                       page_registry: tuple[University, ...] = ()) -> dict:
+                       page_registry: tuple[University, ...] = (), official_guidance: OfficialGuidance | None = None) -> dict:
     """Inputs come from server-side domain checking, evidence guard and decode_qr."""
     today = today or date.today()
     domain = domain or {}
@@ -167,6 +168,31 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
     purpose = web("purpose")
     tuition = bool(action and purpose and extracted.get("action") == "PAY_TUITION"
                    and extracted.get("purpose") == "TUITION")
+    policy = university.account_policy if university and tuition else None
+    guidance_ref = None
+    confirmed_restriction = False
+    if official_guidance is not None:
+        source = official_guidance.source
+        if source and official_guidance.quote:
+            metadata = source.model_dump(mode="json")
+            metadata["registry_id"] = metadata.pop("id")
+            guidance_ref = book.add("DOC", "OFFICIAL_DOCUMENT", "tuition_guidance",
+                                    official_guidance.payment_url or official_guidance.quote,
+                                    quote=official_guidance.quote, retrieved_at=official_guidance.retrieved_at, **metadata)
+        check("OFFICIAL_TUITION_GUIDANCE", "PASS" if guidance_ref else "UNKNOWN", None,
+              source.source_url if guidance_ref else None,
+              "Đã đọc và đối chiếu hướng dẫn học phí chính thức." if guidance_ref else
+              "Chưa lấy được đoạn hướng dẫn học phí xác nhận từ nguồn chính thức.", guidance_ref)
+        if policy and policy.kind == "no_direct_transfer" and policy.payment_flow == extracted.get("payment_flow"):
+            flow_ref = web("payment_flow")
+            confirmed_restriction = bool(guidance_ref and source.id == policy.evidence_id
+                                         and official_guidance.blocks_direct_transfer)
+            if flow_ref:
+                check("OFFICIAL_TUITION_POLICY", "MISMATCH" if confirmed_restriction else "UNKNOWN",
+                      "no_direct_transfer", extracted["payment_flow"],
+                      "Yêu cầu chuyển khoản trực tiếp trái với hướng dẫn học phí chính thức đã đọc."
+                      if confirmed_restriction else "Chưa xác nhận được chính sách chuyển khoản từ văn bản đã đọc.",
+                      flow_ref, guidance_ref)
     selected = (extracted.get("same_payment_request") if same_payment_request is None
                 else same_payment_request) is True
     check("PAYMENT_CONTEXT", "PASS" if tuition and selected else "UNKNOWN", "PAY_TUITION",
@@ -242,7 +268,6 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
         pair = {"bank_bin": qr.get("bank_bin"), "account": qr.get("account")}
         verified = None
         account_record = None
-        policy = university.account_policy if university and tuition else None
         if university and tuition:
             for account in university.verified_accounts:
                 if account.bank_bin == pair["bank_bin"] and account.account == pair["account"]:
@@ -257,6 +282,8 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
             status = "UNKNOWN"
             flow_ref = web("payment_flow") if policy.payment_flow else None
             in_scope = not policy.payment_flow or (flow_ref and extracted.get("payment_flow") == policy.payment_flow)
+            if policy.kind == "no_direct_transfer" and official_guidance is not None:
+                in_scope = in_scope and confirmed_restriction
             if source and in_scope and (policy.kind == "no_direct_transfer" or all(pair.values())):
                 status = "PASS" if pair in allowed else "MISMATCH"
                 if status == "PASS" and verified is None:
@@ -267,7 +294,7 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
                               "UNKNOWN": "Chưa đủ dữ kiện về đích nhận tiền hoặc phạm vi áp dụng chính sách."}[status]
             check("ACCOUNT_POLICY", status, allowed if policy.kind == "exclusive_accounts" else policy.kind,
                   pair, policy_message, qr_ref,
-                  flow_ref, book.citation(record, policy.model_dump()) if record else None)
+                  flow_ref, guidance_ref, book.citation(record, policy.model_dump()) if record else None)
         record = verified or account_record
         check("QR_DESTINATION", "PASS" if verified else "UNKNOWN", pair if verified else None,
               pair, "Kiểm tra cặp BIN và tài khoản nhận học phí.", qr_ref,

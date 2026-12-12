@@ -10,8 +10,9 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from backend import database, verifier
+from backend import database, verification, verifier
 from backend.main import app
+from backend.official_guidance import OfficialGuidance
 from backend.schemas import MAX_QR_BYTES, PaymentContext
 
 
@@ -95,6 +96,7 @@ def test_web_url_checks_use_the_actual_host_and_scoped_path(
     monkeypatch, registry_reference_date, url, domain_status, lookalike,
 ):
     monkeypatch.setenv("TRUSTGATE_DATA_MODE", "official")
+    monkeypatch.setattr(verification, "inspect_official_guidance", lambda *_: OfficialGuidance())
     response = client.post("/api/scan", json={"source": "web", "url": url})
     assert response.status_code == 200
     body = response.json()
