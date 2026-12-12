@@ -8,7 +8,13 @@ Chế độ `demo` bật VietQR động với dữ liệu tổng hợp. Chế đ
 
 ## Request và lỗi ảnh
 
-Gửi JSON với `source` là `web` hoặc `extension`. Ba trường `url`, `page_text`, `qr_image_base64` là chuỗi hoặc `null`. Cần ít nhất một đầu vào có dữ liệu. Ví dụ tra tên miền:
+Gửi JSON với `source` là `web` hoặc `extension` và ít nhất một đầu vào. Có thể gửi `url`, `page_text` và tối đa một trong ba trường QR:
+
+- `qr_image_base64` dùng cho ảnh PNG/JPEG đã chọn. Backend giải mã ảnh như trước.
+- `qr_raw_payload` chứa chuỗi nguyên văn đọc được từ một mã QR, tối đa 7.089 ký tự. Backend tự phân loại chuỗi và đối chiếu bằng luật hiện hành. Trạng thái đọc thành công không xác thực nguồn ảnh, yêu cầu đóng học phí hay đích đến.
+- `qr_scan_status` nhận `MULTIPLE`, `UNREADABLE` hoặc `UNSUPPORTED` nếu client có kết quả quét nhưng không gửi được một chuỗi an toàn để đối chiếu. Các giá trị ánh xạ lần lượt thành `SELECT_ONE_QR`, `NO_READABLE_QR` và `UNSUPPORTED_FORMAT` trong `qr.reason`.
+
+Ví dụ tra tên miền:
 
 ```json
 {"source":"web","url":"http://school.localhost/tuition","page_text":null,"qr_image_base64":null}
@@ -17,9 +23,10 @@ Gửi JSON với `source` là `web` hoặc `extension`. Ba trường `url`, `pag
 | Đầu vào | HTTP | Kết quả |
 |---|---|---|
 | Request rỗng, base64 hỏng, sai loại ảnh hoặc vượt giới hạn | 422 | Lỗi validation. Dev 1 cũng ánh xạ `INVALID_IMAGE` từ decoder sang 422. |
-| Có URL hoặc văn bản, bỏ qua ảnh | 200 | `qr.status=NOT_PROVIDED` |
+| Có URL hoặc văn bản, thiếu cả ba trường QR | 200 | `qr.status=NOT_PROVIDED` |
 | PNG/JPEG hợp lệ nhưng mờ hoặc có nhiều mã | 200 | `UNREADABLE`; nhiều mã trả `reason=SELECT_ONE_QR` |
 | Đọc được mã nhưng CRC sai hoặc định dạng ngoài phạm vi | 200 | `UNSUPPORTED`; CRC sai có `crc_valid=false`, dữ liệu đích chuyển tiền để `null` |
+| Đọc được EMVCo có CRC đúng, thuộc mạng ngoài VietQR | 200 | `UNSUPPORTED` với `qr.reason=UNSUPPORTED_EMVCO` |
 | Đọc được VietQR hoặc URL | 200 | `DECODED`. VietQR giữ account và BIN dạng chuỗi. QR URL giữ `qr.url` để kiểm tra cục bộ. |
 
 Decoder nhận bytes PNG/JPEG, base64 chuẩn, data URI hoặc `None`. Ảnh tối đa 3 MiB, 8 triệu pixel, 8.192 pixel mỗi chiều. Nếu Dev 1 đã chuyển base64 thành bytes để kiểm tra request, truyền trực tiếp bytes vào `verify_payment`.

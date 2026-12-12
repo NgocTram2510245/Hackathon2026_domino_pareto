@@ -1,8 +1,0 @@
-{
-  "organizationId": "university-demo",
-  "bankId": "DEMO_BANK_A",
-  "bankName": "Ngân hàng Mô phỏng A",
-  "bankBin": "000000",
-  "accountNumber": "TEST-002",
-  "accountName": "DEMO RECIPIENT"
-}

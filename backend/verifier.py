@@ -18,12 +18,14 @@ DYNAMIC_FIELDS = {"student_id": "MSSV", "invoice_reference": "Mã hóa đơn",
                   "payment_reference": "Mã tham chiếu", "description": "Nội dung chuyển khoản"}
 QR_WARNINGS = {
     "DYNAMIC_DISABLED": "Môi trường này chưa bật xác minh VietQR động.",
-    "SELECT_ONE_QR": "Ảnh chứa nhiều mã QR. Hãy cắt ảnh chỉ còn mã của khoản đang kiểm tra.",
+    "SELECT_ONE_QR": "Phát hiện nhiều mã QR. Hãy chọn ảnh chỉ chứa mã của khoản đang kiểm tra.",
+    "UNSUPPORTED_EMVCO": "Đã đọc mã EMVCo. Mạng thanh toán này nằm ngoài phạm vi xác minh.",
     "INVALID_CRC": "CRC không khớp. Hãy lấy lại mã từ thông báo gốc.",
+    "NO_READABLE_QR": "Chưa đọc được QR. Hãy thử ảnh gốc rõ nét hơn.",
     "UNREADABLE": "Chưa đọc được QR. Hãy thử ảnh gốc rõ nét hơn.",
     "INVALID_IMAGE": "Ảnh không hợp lệ hoặc vượt giới hạn. Hãy chọn ảnh PNG hoặc JPEG khác.",
     "UNSUPPORTED": "Mã này nằm ngoài phạm vi QR thanh toán được hỗ trợ.",
-    "NOT_PROVIDED": "Chưa có ảnh QR để kiểm tra đích thanh toán.",
+    "NOT_PROVIDED": "Chưa có dữ liệu mã QR để kiểm tra đích thanh toán.",
 }
 
 
@@ -101,7 +103,8 @@ def _page_lookalike(url: str, registry: tuple[University, ...], today: date) -> 
 
 def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | None, university: University | None,
                        *, today: date | None = None, same_payment_request: bool | None = None,
-                       page_registry: tuple[University, ...] = (), official_guidance: OfficialGuidance | None = None) -> dict:
+                       page_registry: tuple[University, ...] = (), official_guidance: OfficialGuidance | None = None,
+                       nonpositive_amount: bool = False) -> dict:
     """Inputs come from server-side domain checking, evidence guard and decode_qr."""
     today = today or date.today()
     domain = domain or {}
@@ -175,6 +178,9 @@ def verify_consistency(domain: dict | None, extracted: dict | None, qr: dict | N
     purpose = web("purpose")
     tuition = bool(action and purpose and extracted.get("action") == "PAY_TUITION"
                    and extracted.get("purpose") == "TUITION")
+    if tuition and nonpositive_amount:
+        check("PAGE_AMOUNT", "UNKNOWN", None, None,
+              "Nội dung có số tiền bằng 0 hoặc âm. Hãy đối chiếu số tiền phải nộp trên cổng của trường.")
     policy = university.account_policy if university and tuition else None
     guidance_ref = None
     confirmed_restriction = False

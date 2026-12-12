@@ -84,48 +84,6 @@
     text = next;
   }
 
-  // ---- QR candidates: visible, roughly square images in or near the viewport ----
-  const HINT = /qr|vietqr|napas|thanh.?to[aá]n|payment|chuyen.?khoan|chuyển.?khoản/i;
-  function describe(element) {
-    return [element.getAttribute("alt"), element.getAttribute("src"), element.id, element.className && String(element.className),
-      element.getAttribute("aria-label"), element.getAttribute("title")].filter(Boolean).join(" ");
-  }
-  function measure(element) {
-    const rect = element.getBoundingClientRect();
-    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
-  }
-  function visibleFraction(rect) {
-    const w = Math.max(0, Math.min(rect.x + rect.width, innerWidth) - Math.max(rect.x, 0));
-    const h = Math.max(0, Math.min(rect.y + rect.height, innerHeight) - Math.max(rect.y, 0));
-    return (w * h) / (rect.width * rect.height || 1);
-  }
-  const candidates = [];
-  for (const element of document.querySelectorAll("img, canvas, svg")) {
-    const tag = element.tagName.toLowerCase();
-    if (tag === "svg" && element.parentElement && element.parentElement.closest("svg")) continue;
-    if (tag === "img" && !(element.complete && element.naturalWidth)) continue;
-    if (!isVisible(element) || element.closest(SENSITIVE_FORM)) continue;
-    const rect = measure(element);
-    if (rect.width < 64 || rect.height < 64) continue;
-    const ratio = rect.width / rect.height;
-    if (ratio < 0.75 || ratio > 1.33) continue;
-    candidates.push({
-      element,
-      hint: HINT.test(describe(element)) ? 1 : 0,
-      seen: visibleFraction(rect),
-      area: rect.width * rect.height,
-    });
-  }
-  candidates.sort((a, b) => b.hint - a.hint || (b.seen > 0) - (a.seen > 0) || b.area - a.area);
-  const best = candidates[0];
-  let qr = null;
-  if (best) {
-    if (visibleFraction(measure(best.element)) < 0.999) {
-      best.element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-    }
-    qr = measure(best.element);
-  }
-
   let url = location.origin + location.pathname + location.search;
   if (url.length > MAX_URL) url = location.origin + location.pathname;
 
@@ -133,8 +91,5 @@
     url: url.length <= MAX_URL ? url : null,
     title: document.title,
     text,
-    qr,
-    qrCandidates: candidates.length,
-    viewport: { width: innerWidth, height: innerHeight },
   };
 })();

@@ -12,7 +12,8 @@ from backend.schemas import PaymentContext
 ACCOUNT = re.compile(r"\b(?:số\s+tài\s+khoản|tài\s+khoản|STK)\b\s*[:：]?\s*(\d[A-Z0-9]{4,18})(?![\w-])", re.I)
 BIN = re.compile(r"\b(?:mã\s+)?BIN\b\s*[:：]?\s*([0-9]{6})(?![\w-])", re.I)
 AMOUNT = re.compile(
-    r"(?<![\w.,])([0-9]{1,3}(?P<sep>[., \u00a0])[0-9]{3}(?:(?P=sep)[0-9]{3})*|[0-9]+)"
+    r"(?:(?<![\d.,])(?P<negative>[-−﹣－][^\S\r\n]*)|(?<![\w.,−﹣－-]))"
+    r"(?P<digits>[0-9]{1,3}(?P<sep>[., \u00a0])[0-9]{3}(?:(?P=sep)[0-9]{3})*|[0-9]+)"
     r"\s*(?:VNĐ|VND|đồng|₫|đ)(?!\w)",
     re.I,
 )
@@ -68,6 +69,7 @@ class Extraction:
     source: Literal["llm", "fallback"] | None
     same_payment_request: bool = False
     allow_identifier_pairing: bool = False
+    nonpositive_amount: bool = False
 
 
 def _page_claims(text: str) -> Claims:
@@ -79,10 +81,13 @@ def _page_claims(text: str) -> Claims:
     for field, pattern in TEXT_QUOTE_PATTERNS.items():
         if not claims[field]:
             claims[field] = {match[1].strip(): match[0] for match in pattern.finditer(text)}
-    claims["amount"] = {
-        int(re.sub(r"[^0-9]", "", match[1])): match[0]
-        for match in AMOUNT.finditer(text) if len(re.sub(r"[^0-9]", "", match[1])) <= 15
-    }
+    amounts = {}
+    for match in AMOUNT.finditer(text):
+        digits = re.sub(r"[^0-9]", "", match["digits"])
+        if len(digits) <= 15:
+            value = int(digits)
+            amounts[-value if match["negative"] else value] = match[0]
+    claims["amount"] = amounts
     tuition = TUITION.search(text)
     if tuition:
         claims["action"] = {"PAY_TUITION": tuition[0]}
@@ -187,8 +192,9 @@ def extract_payment_context(page_text: str | None, schools: list[University]) ->
     values = {}
     quotes = {}
     used_llm = False
+    nonpositive_amount = any(amount <= 0 for amount in deterministic["amount"])
     for field, choices in deterministic.items():
-        if len(choices) == 1:
+        if len(choices) == 1 and (field != "amount" or not nonpositive_amount):
             value, quote = grounded.get(field) or next(iter(choices.items()))
             values[field], quotes[field] = value, quote
             used_llm |= field in grounded
@@ -235,4 +241,4 @@ def extract_payment_context(page_text: str | None, schools: list[University]) ->
         instruction = passage[TUITION.search(passage).end():]
         paired = bool(PAYMENT_INSTRUCTION.search(instruction) and PAYMENT_QR.search(instruction)
                       and METHODS[context.method].search(instruction))
-    return Extraction(context, "llm" if used_llm else "fallback", paired, unambiguous)
+    return Extraction(context, "llm" if used_llm else "fallback", paired, unambiguous, nonpositive_amount)

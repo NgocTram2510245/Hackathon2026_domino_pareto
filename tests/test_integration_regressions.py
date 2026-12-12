@@ -76,12 +76,74 @@ def test_dynamic_contract_through_http(client, image, context, status, code, che
         assert checks(result)["PAYMENT_CONTEXT"] == "PASS"
 
 
+@pytest.mark.parametrize(("image", "status"), [
+    ("SV001", "GREEN"), ("other-student", "RED"), ("other-amount", "RED"), ("bad-crc", "YELLOW"),
+])
+def test_client_decoded_dynamic_qr_matches_image_contract(client, image, status):
+    request = dynamic_body(image)
+    raw_image = base64.b64decode(request["qr_image_base64"])
+    pixels = cv2.imdecode(np.frombuffer(raw_image, np.uint8), cv2.IMREAD_GRAYSCALE)
+    raw, _, _ = cv2.QRCodeDetector().detectAndDecode(pixels)
+    assert raw
+    image_result = client.post("/api/scan", json=request).json()
+    del request["qr_image_base64"]
+    response = client.post("/api/scan", json={**request, "source": "extension", "qr_raw_payload": raw})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == status
+    assert raw not in response.text
+    for key in ("qr", "checks", "evidence", "extracted"):
+        assert result[key] == image_result[key]
+
+
+@pytest.mark.parametrize(("qr_input", "qr_status", "kind", "reason"), [
+    ({"qr_raw_payload": "https://example.test/pay?student=private"}, "DECODED", "URL", None),
+    ({"qr_raw_payload": " thông báo "}, "UNSUPPORTED", "TEXT", "NON_PAYMENT_TEXT"),
+    ({"qr_raw_payload": "tel:123"}, "UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED_FORMAT"),
+    ({"qr_scan_status": "UNSUPPORTED"}, "UNSUPPORTED", "UNSUPPORTED", "UNSUPPORTED_FORMAT"),
+    ({"qr_scan_status": "MULTIPLE"}, "UNREADABLE", None, "SELECT_ONE_QR"),
+    ({"qr_scan_status": "UNREADABLE"}, "UNREADABLE", None, "NO_READABLE_QR"),
+])
+def test_client_decoded_qr_does_not_trust_mail_host(client, qr_input, qr_status, kind, reason):
+    response = client.post("/api/scan", json={"source": "extension", "url": "https://mail.google.com/mail/", **qr_input})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "YELLOW"
+    assert checks(result)["PAGE_DOMAIN"] == checks(result)["QR_READ" if kind != "URL" else "PAYMENT_CONTEXT"] == "UNKNOWN"
+    assert (result["qr"]["status"], result["qr"]["type"], result["qr"]["reason"]) == (qr_status, kind, reason)
+    assert "student=private" not in response.text
+
+
+@pytest.mark.parametrize("values", [
+    {"qr_raw_payload": "x" * 7090},
+    {"qr_raw_payload": ""},
+    {"qr_raw_payload": "private", "qr_scan_status": "MULTIPLE"},
+    {"qr_raw_payload": "private", "qr_image_base64": "aW1hZ2U="},
+])
+def test_rejects_conflicting_or_invalid_qr_inputs(client, values):
+    response = client.post("/api/scan", json={"source": "extension", **values})
+    assert response.status_code == 422
+    assert "private" not in response.text
+
+
 def test_same_invoice_allows_reporting_different_student(client):
     request = dynamic_body()
     request["page_text"] = request["page_text"].replace("MSSV SV001", "MSSV SV009")
     result = client.post("/api/scan", json=request).json()
     assert result["status"] == "RED"
     assert checks(result)["QR_STUDENT_ID"] == "MISMATCH"
+
+
+@pytest.mark.parametrize("amount", ["-12500000", "− 12.500.000", "-\u00a012,500,000", "0"])
+def test_nonpositive_tuition_amount_cannot_validate_payment(client, amount):
+    request = dynamic_body()
+    request["page_text"] = request["page_text"].replace("12500000 VND", f"{amount} VND")
+    response = client.post("/api/scan", json=request)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "YELLOW"
+    assert checks(result)["PAGE_AMOUNT"] == "UNKNOWN"
+    assert "QR_AMOUNT_PASS" not in checks(result)
 
 
 def test_conflicting_invoice_does_not_pair_on_student_only(client):
