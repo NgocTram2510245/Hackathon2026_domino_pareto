@@ -14,6 +14,8 @@ Hai lệnh demo dùng chung một trích xuất đã gắn nhãn. OpenCV đọc 
 
 ## Bàn giao cho Dev 1
 
+[Contract đã chốt và 5 fixture HTTP dùng chung](api_contract.md) là tài liệu nghiệm thu cho Web App, Extension và Dev 1.
+
 Trong `POST /api/scan`, gọi `verify_payment` sau bước trích xuất, kiểm tra quote và kiểm tra domain. Hàm nhận dict hoặc Pydantic model, giải mã ảnh đúng một lần và trả dict có thể đưa thẳng vào JSON response.
 
 ```python
