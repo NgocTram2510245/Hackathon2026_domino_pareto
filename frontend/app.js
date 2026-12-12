@@ -122,6 +122,8 @@
 
   // ---------- Formatting ----------
   const vnd = new Intl.NumberFormat("vi-VN");
+  // Same marker as backend/scan_privacy.py: the API hides personal identifiers after comparing them.
+  const REDACTED = "[đã ẩn]";
   function isEmpty(value) {
     return value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
   }
@@ -604,7 +606,7 @@
         web: extracted.account,
         qr: qr.account,
         qrStatus: accountQrStatus,
-        official: accounts.length ? accounts.map((item) => item.account).join(", ") : null,
+        official: accounts.length ? Array.from(new Set(accounts.map((item) => item.account))).join(", ") : null,
       },
       {
         label: "Ngân hàng (BIN)",
@@ -613,15 +615,28 @@
         qrStatus: status(/^QR_BANK_/),
         official: accounts.length ? Array.from(new Set(accounts.map((item) => item.bank_bin))).join(", ") : null,
       },
-      { label: "Nội dung chuyển khoản", qr: qr.description },
-      { label: "MSSV / mã tham chiếu", qr: qr.student_id || qr.payment_reference || qr.invoice_reference, qrStatus: status(/^QR_(STUDENT_ID|PAYMENT_REFERENCE|INVOICE_REFERENCE)$/) },
-    ].filter((row) => !isEmpty(row.web) || !isEmpty(row.qr) || !isEmpty(row.official));
+      { label: "Nội dung chuyển khoản", web: extracted.description, qr: qr.description },
+      {
+        label: "MSSV / mã tham chiếu",
+        web: extracted.student_id || extracted.payment_reference || extracted.invoice_reference,
+        qr: qr.student_id || qr.payment_reference || qr.invoice_reference,
+        qrStatus: status(/^QR_(STUDENT_ID|PAYMENT_REFERENCE|INVOICE_REFERENCE)$/),
+      },
+    ].filter((row) => {
+      // A row that only holds hidden values is noise unless a check compared them.
+      const values = [row.web, row.qr, row.official];
+      return values.some((value) => !isEmpty(value) && value !== REDACTED)
+        || (values.some((value) => !isEmpty(value)) && Boolean(row.qrStatus || row.webStatus));
+    });
 
     const cell = (value, cellStatus, amount) => {
       if (isEmpty(value)) return el("td", { class: "empty", text: "—" });
       const classes = cellStatus === "MISMATCH" || cellStatus === "PASS" ? `cell-${cellStatus}` : "";
+      const shown = value === REDACTED
+        ? el("span", { class: "redacted", title: "TrustGate ẩn thông tin định danh khỏi kết quả. Việc đối chiếu vẫn được thực hiện.", text: "Đã ẩn" })
+        : formatValue(value, { amount });
       return el("td", { class: classes || null },
-        formatValue(value, { amount }),
+        shown,
         cellStatus === "MISMATCH" ? el("span", { class: "cell-note", text: "không khớp" }) : null);
     };
     return el("div", { class: "card section" },
