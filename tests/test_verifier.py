@@ -6,7 +6,7 @@ import pytest
 
 from backend.knowledge_base import find_university
 from backend.qr_decoder import classify_qr, decode_qr
-from backend.verifier import verify_consistency
+from backend.verifier import check_location, verify_consistency
 
 DEMO = Path(__file__).resolve().parents[1] / "demo"
 TODAY = date(2026, 12, 12)
@@ -123,6 +123,30 @@ def test_unlisted_virtual_account_without_exclusive_policy(scan):
 def test_page_host_and_partner_scope(scan, url, status):
     scan["domain"] = {"url": url}
     verify(scan, status)
+
+
+@pytest.mark.parametrize("url,status", [
+    ("http://school.localhost:8000/demo/valid.html", "GREEN"),
+    ("http://impostor.localhost:8000/demo/fake-domain.html", "RED"),
+    ("https://school.localhost.example.org:8443/tuition", "YELLOW"),
+])
+def test_demo_page_served_by_dev_server_port(scan, url, status):
+    scan["domain"] = {"url": url}
+    verify(scan, status)
+
+
+def test_official_hosts_keep_default_ports():
+    school = find_university("HCMUTE", mode="official")
+    assert check_location("https://fpo.hcmute.edu.vn/", school, TODAY)[0] == "PASS"
+    assert check_location("https://fpo.hcmute.edu.vn:8443/", school, TODAY)[0] == "UNKNOWN"
+    assert check_location("https://e-bills.vn/pay/hcmute", school, TODAY, destination=True)[0] == "PASS"
+    assert check_location("https://e-bills.vn:8443/pay/hcmute", school, TODAY, destination=True)[0] == "UNKNOWN"
+
+
+def test_demo_qr_destination_keeps_default_port():
+    school = find_university("DEMO", mode="demo")
+    assert check_location("http://partner.localhost/tuition", school, TODAY, destination=True)[0] == "PASS"
+    assert check_location("http://partner.localhost:8000/tuition", school, TODAY, destination=True)[0] == "UNKNOWN"
 
 
 @pytest.mark.parametrize("url,status", [

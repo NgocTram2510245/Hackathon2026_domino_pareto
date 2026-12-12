@@ -229,3 +229,15 @@ def test_qr_image_size_and_pixel_limits():
     response = client.post("/api/scan?mock=RED", json={"source": "web", "qr_image_base64": too_many_pixels})
     assert response.status_code == 422
     assert "8 million pixels" in response.json()["detail"][0]["msg"]
+
+
+def test_scan_keeps_decoded_transfer_details(monkeypatch, registry_reference_date):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("TRUSTGATE_DATA_MODE", "demo")
+    payload = json.loads((FIXTURES_DIR / "scan_contract" / "01-green-matched.json").read_text(encoding="utf-8"))
+    qr = client.post("/api/scan", json=payload).json()["qr"]
+    assert qr["status"] == "DECODED"
+    assert qr["description"] == "DEMO ONLY!"
+    assert qr["initiation_method"] == "11"
+    assert {"invoice_reference", "payment_reference", "student_id"} <= qr.keys()
+

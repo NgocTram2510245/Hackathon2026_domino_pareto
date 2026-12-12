@@ -36,6 +36,8 @@ from backend.verification import verify_payment
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
+DEMO_PAGES_DIR = ROOT_DIR / "demo" / "pages"
+DEMO_ASSETS_DIR = ROOT_DIR / "demo" / "assets"
 DEMO_CSV = ROOT_DIR / "data" / "sample_seed.csv"
 MOCK_RESPONSES = Path(__file__).with_name("fixtures") / "mock_response.json"
 MockScenario = Literal["RED", "YELLOW", "GREEN", "YELLOW_MANUAL_NO_QR", "YELLOW_UNLINKED_QR"]
@@ -43,7 +45,7 @@ MockScenario = Literal["RED", "YELLOW", "GREEN", "YELLOW_MANUAL_NO_QR", "YELLOW_
 
 app = FastAPI(
     title="TrustGate AI — Hackathon HCMUTE 2026",
-    description="TrustGate tuition and QR verification, alongside the starter ingestion API.",
+    description="TrustGate AI: verify a tuition payment request (page, text and QR) against registry evidence.",
     version="1.0.0",
 )
 
@@ -142,19 +144,19 @@ def health():
     return {"status": "ok", "service": "hackathon-data-centric-backend"}
 
 
-@app.post("/api/ingest", response_model=IngestJobResponse)
+@app.post("/api/ingest", response_model=IngestJobResponse, include_in_schema=False)
 def api_ingest_json(payload: IngestBatchRequest, db: Session = Depends(get_db)):
     return ingest_records(db, payload.records, source_name=payload.source_name)
 
 
-@app.post("/api/ingest/csv", response_model=IngestJobResponse)
+@app.post("/api/ingest/csv", response_model=IngestJobResponse, include_in_schema=False)
 async def api_ingest_csv(file: UploadFile = File(...), db: Session = Depends(get_db)):
     content = await file.read()
     rows = parse_csv_bytes(content)
     return ingest_records(db, rows, source_name=file.filename or "uploaded.csv")
 
 
-@app.post("/api/ingest/demo", response_model=IngestJobResponse)
+@app.post("/api/ingest/demo", response_model=IngestJobResponse, include_in_schema=False)
 def api_ingest_demo(db: Session = Depends(get_db)):
     if not DEMO_CSV.exists():
         raise HTTPException(status_code=404, detail="Không tìm thấy data/sample_seed.csv")
@@ -162,12 +164,12 @@ def api_ingest_demo(db: Session = Depends(get_db)):
     return ingest_records(db, rows, source_name="sample_seed.csv")
 
 
-@app.get("/api/dashboard/summary", response_model=DashboardSummaryResponse)
+@app.get("/api/dashboard/summary", response_model=DashboardSummaryResponse, include_in_schema=False)
 def api_dashboard_summary(db: Session = Depends(get_db)):
     return build_dashboard_summary(db)
 
 
-@app.get("/api/items", response_model=list[RecordItemResponse])
+@app.get("/api/items", response_model=list[RecordItemResponse], include_in_schema=False)
 def api_list_items(
     risk_level: str | None = Query(default=None),
     category: str | None = Query(default=None),
@@ -183,7 +185,7 @@ def api_list_items(
     return [serialize_item(i) for i in items]
 
 
-@app.get("/api/items/{item_id}", response_model=RecordItemResponse)
+@app.get("/api/items/{item_id}", response_model=RecordItemResponse, include_in_schema=False)
 def api_get_item(item_id: int, db: Session = Depends(get_db)):
     item = db.get(RecordItem, item_id)
     if not item:
@@ -191,7 +193,7 @@ def api_get_item(item_id: int, db: Session = Depends(get_db)):
     return serialize_item(item)
 
 
-@app.get("/api/jobs")
+@app.get("/api/jobs", include_in_schema=False)
 def api_list_jobs(limit: int = 20, db: Session = Depends(get_db)):
     jobs = db.scalars(select(IngestionJob).order_by(desc(IngestionJob.id)).limit(limit)).all()
     return [
@@ -210,7 +212,7 @@ def api_list_jobs(limit: int = 20, db: Session = Depends(get_db)):
     ]
 
 
-@app.get("/api/audit")
+@app.get("/api/audit", include_in_schema=False)
 def api_audit_logs(limit: int = 30, db: Session = Depends(get_db)):
     logs = db.scalars(select(AuditLog).order_by(desc(AuditLog.id)).limit(limit)).all()
     return [
@@ -224,6 +226,12 @@ def api_audit_logs(limit: int = 30, db: Session = Depends(get_db)):
         for l in logs
     ]
 
+
+# Local demo pages. Open them through *.localhost hosts so the page URL matches
+# the synthetic registry, e.g. http://school.localhost:8000/demo/valid.html.
+if DEMO_PAGES_DIR.exists():
+    app.mount("/demo/assets", StaticFiles(directory=str(DEMO_ASSETS_DIR)), name="demo-assets")
+    app.mount("/demo", StaticFiles(directory=str(DEMO_PAGES_DIR), html=True), name="demo")
 
 # Serve Frontend directly so 1-click run.bat opens http://localhost:8000 with zero CORS issues
 if FRONTEND_DIR.exists():

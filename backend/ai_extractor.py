@@ -77,6 +77,15 @@ def _page_claims(text: str) -> Claims:
     return claims
 
 
+def _carries_payment_details(passage: str) -> bool:
+    # Menu items and headings such as "Hướng dẫn đóng học phí" mention tuition
+    # without a destination, so they cannot compete with the actual request.
+    return bool(
+        PAYMENT_QR.search(passage) or AMOUNT.search(passage) or ACCOUNT.search(passage)
+        or BIN.search(passage) or any(pattern.search(passage) for pattern in METHODS.values())
+    )
+
+
 def _fold_name(value: str) -> str:
     decomposed = unicodedata.normalize("NFD", value.casefold().replace("đ", "d"))
     return "".join(char for char in decomposed if not unicodedata.combining(char))
@@ -167,7 +176,7 @@ def extract_payment_context(page_text: str | None, schools: list[University]) ->
     period_labels = {match[1].casefold() for match in PAYMENT_PERIOD.finditer(page_text)}
     tuition_passages = [
         passage for passage in re.split(r"(?<=[.!?])\s+|\n\s*\n", page_text)
-        if TUITION.search(passage)
+        if TUITION.search(passage) and _carries_payment_details(passage)
     ]
     # Pair only a single explicit tuition request that mentions QR. Ambiguous
     # amounts and accounts require a more specific selection from the client.

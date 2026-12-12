@@ -121,6 +121,28 @@ def test_fallback_normalizes_school_alias_but_keeps_original_quote(monkeypatch):
     assert context["evidence_quotes"]["university_id"] == name
 
 
+def test_tuition_menu_label_does_not_block_pairing(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("TRUSTGATE_DATA_MODE", "demo")
+    payload = read_fixture("02-red-swapped")
+    payload["page_text"] = "Trang chủ\nHướng dẫn đóng học phí\n\n" + payload["page_text"]
+    body = client.post("/api/scan", json=payload).json()
+    checks = {check["code"]: check["status"] for check in body["checks"]}
+    assert body["status"] == "RED"
+    assert checks["QR_ACCOUNT_MISMATCH"] == "MISMATCH"
+
+
+def test_second_detailed_tuition_request_still_blocks_pairing(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("TRUSTGATE_DATA_MODE", "demo")
+    payload = read_fixture("02-red-swapped")
+    payload["page_text"] += "\n\nHạn chót nộp học phí bằng VietQR là 30/12."
+    body = client.post("/api/scan", json=payload).json()
+    checks = {check["code"]: check["status"] for check in body["checks"]}
+    assert body["status"] == "YELLOW"
+    assert checks["PAYMENT_CONTEXT"] == "UNKNOWN"
+
+
 def test_two_payment_instructions_in_one_passage_do_not_pair_qr(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setenv("TRUSTGATE_DATA_MODE", "demo")

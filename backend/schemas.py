@@ -140,6 +140,12 @@ class QRResult(BaseModel):
     crc_valid: bool | None = None
     url: str | None = None
     reason: str | None = None
+    # Decoded transfer details from the VietQR payload; null when absent.
+    description: str | None = None
+    initiation_method: str | None = None
+    invoice_reference: str | None = None
+    payment_reference: str | None = None
+    student_id: str | None = None
 
 
 class VerificationCheck(BaseModel):

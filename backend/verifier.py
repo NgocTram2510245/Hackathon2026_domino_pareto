@@ -50,14 +50,18 @@ def check_location(url, school, today=None, *, destination=False):
         schemes = {"https", "http"} if local_demo else {"https"}
         if parts.scheme not in {"http", "https"} or parts.username is not None or parts.password is not None:
             return "UNKNOWN", None
-        if parts.port not in (None, 443 if parts.scheme == "https" else 80):
-            return "UNKNOWN", None
+        default_port = parts.port in (None, 443 if parts.scheme == "https" else 80)
     except (ValueError, UnicodeError):
         return "UNKNOWN", None
+    # A hostname reported as impersonating the school stays untrusted on any port.
     for item in school.impersonating_domains:
         source = school.source(item, "impersonation", today)
         if item.hostname == host and source:
             return "MISMATCH", source
+    # Synthetic demo pages may be served by the local dev server (for example :8000).
+    # Real hosts and every QR destination keep the default port, which is part of the origin.
+    if not default_port and not (local_demo and not destination):
+        return "UNKNOWN", None
     if parts.scheme not in schemes:
         return "UNKNOWN", None
     if not destination:
