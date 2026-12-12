@@ -117,14 +117,32 @@ def test_browser_origin_policy(client):
     "Trang có hai mã QR.",
     "Mã QR không liên quan đến khoản thu hiện tại.",
     "Không quét mã QR đính kèm để thanh toán.",
+    "Không liên quan đến khoản thu này: mã QR đính kèm.",
+    "Đây là hình minh họa của một giao dịch khác (mã QR đính kèm).",
+    "Chỉ để minh họa:\nMã QR đính kèm.",
 ])
-def test_negative_page_context_prevents_account_comparison(client, warning):
-    request = read_fixture("02-red-swapped")
+@pytest.mark.parametrize("kind", ["static", "dynamic"])
+def test_negative_page_context_prevents_qr_comparisons(client, warning, kind):
+    request = read_fixture("02-red-swapped") if kind == "static" else dynamic_body("other-student")
     request["page_text"] += " " + warning
-    result = client.post("/api/scan", json=request).json()
+    response = client.post("/api/scan", json=request)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["qr"]["status"] == "DECODED"
     assert result["status"] == "YELLOW"
     assert checks(result)["PAYMENT_CONTEXT"] == "UNKNOWN"
-    assert "QR_ACCOUNT_MISMATCH" not in checks(result)
+    assert not any(item["status"] == "MISMATCH" for item in result["checks"])
+    assert {"QR_ACCOUNT_MISMATCH", "QR_STUDENT_ID", "ACCOUNT_POLICY"}.isdisjoint(checks(result))
+
+
+def test_unrelated_text_in_another_sentence_does_not_block_a_matched_qr(client):
+    request = read_fixture("01-green-matched")
+    request["page_text"] += " Hình minh họa của biểu mẫu khác nằm trong tài liệu hướng dẫn."
+    response = client.post("/api/scan", json=request)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "GREEN"
+    assert checks(result)["PAYMENT_CONTEXT"] == "PASS"
 
 
 def test_unrelated_qr_cannot_suppress_independent_page_warning(client):

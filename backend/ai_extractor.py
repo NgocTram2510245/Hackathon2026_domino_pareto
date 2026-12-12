@@ -48,14 +48,14 @@ MULTIPLE_PAYMENTS = re.compile(r"\b(?:hai|ba|bốn|nhiều|[2-9][0-9]*)\s+khoả
 PAYMENT_PERIOD = re.compile(r"\b(?:học\s+kỳ|đợt)\s+([0-9]+|i{1,3})\b", re.I)
 PAYMENT_QR = re.compile(r"\b(?:viet\s*qr|qr)\b", re.I)
 PAYMENT_INSTRUCTION = re.compile(r"\b(?:bằng|qua|quét|sử\s+dụng|theo)\b", re.I)
-QR_UNRELATED = re.compile(
-    r"\b(?:viet\s*qr|qr)\b[^.!?;\n]{0,160}\b(?:chi\s+(?:dung|de)\s+minh\s+hoa|minh\s+hoa|mau|dung\s+thu|"
-    r"(?:bieu\s+mau|giao\s+dich|sinh\s+vien|hoa\s+don|khoan\s+thu|khoan\s+thanh\s+toan)\s+khac|"
-    r"khong\s+(?:lien\s+quan|thuoc|danh\s+cho|dung))\b|"
-    r"\b(?:khong\s+(?:dung|quet|su\s+dung)(?:\s+(?:anh|ma))?|(?:vi\s+du|minh\s+hoa)\s+(?:dung|ve))"
-    r"\s+(?:viet\s*qr|qr)\b|"
-    r"\b(?:hai|ba|bon|nhieu|(?:[2-9]|[1-9][0-9]+))\s+(?:ma\s+)?(?:viet\s*qr|qr)\b",
-    re.I,
+QR_NOTE_BOUNDARY = re.compile(r"[!?;]|\.(?=\s|$)|\n[^\S\n]*\n")
+QR_EXCLUSION = re.compile(
+    r"\b(?:minh hoa|dung thu|(?:bieu mau|giao dich|sinh vien|hoa don|khoan thu|khoan thanh toan) khac|"
+    r"khong (?:lien quan|thuoc|danh cho|dung|quet|su dung|phai))\b"
+)
+QR_SAMPLE_OR_MULTIPLE = re.compile(
+    r"\b(?:viet\s*qr|qr) mau\b|\b(?:mau|vi du) (?:ma )?(?:viet\s*qr|qr)\b|"
+    r"\b(?:hai|ba|bon|nhieu|[2-9]|[1-9][0-9]+) (?:ma )?(?:viet\s*qr|qr)\b"
 )
 
 Claim = str | int
@@ -101,6 +101,15 @@ def _page_claims(text: str) -> Claims:
 def _fold_name(value: str) -> str:
     decomposed = unicodedata.normalize("NFD", value.casefold().replace("đ", "d"))
     return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _has_qr_exclusion(page_text: str) -> bool:
+    # A colon or a wrapped line can separate a caption from its QR label.
+    for note in QR_NOTE_BOUNDARY.split(page_text.replace("\r\n", "\n").replace("\r", "\n")):
+        folded = " ".join(_fold_name(note).split())
+        if PAYMENT_QR.search(folded) and (QR_EXCLUSION.search(folded) or QR_SAMPLE_OR_MULTIPLE.search(folded)):
+            return True
+    return False
 
 
 def _school_mentions(text: str, schools: list[University]) -> dict[str, tuple[University, str]]:
@@ -206,7 +215,7 @@ def extract_payment_context(page_text: str | None, schools: list[University]) ->
         context.action and context.method and len(tuition_passages) == 1
         and len(TUITION.findall(tuition_passages[0])) == 1
         and not MULTIPLE_PAYMENTS.search(page_text) and len(period_labels) <= 1
-        and not QR_UNRELATED.search(_fold_name(page_text))
+        and not _has_qr_exclusion(page_text)
         and all(len(deterministic.get(field, {})) <= 1 for field in ("account", "amount", "bank_bin", *LOCAL_REFERENCES))
     )
     paired = False
