@@ -1,0 +1,10 @@
+{
+  "source_url": "https://www.vietqr.io/api-bank",
+  "verified_at": "2026-12-12",
+  "banks": [
+    {"bin": "970436", "aliases": ["VCB", "Vietcombank", "Ngân hàng TMCP Ngoại thương Việt Nam"]},
+    {"bin": "970418", "aliases": ["BIDV", "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam"]},
+    {"bin": "970448", "aliases": ["OCB", "Ngân hàng TMCP Phương Đông"]},
+    {"bin": "970415", "aliases": ["ICB", "VietinBank", "Ngân hàng TMCP Công thương Việt Nam"]}
+  ]
+}
