@@ -1,5 +1,5 @@
 /* Shared by the two on-demand content readers in the extension's isolated world. */
-globalThis.ucarMailScope = () => {
+globalThis.trustgateMailScope = () => {
   if (location.hostname !== "mail.google.com") return { isMail: false, root: null };
   const bodies = [...document.querySelectorAll("[role='main'] .a3s")].filter((body) => {
     const rect = body.getBoundingClientRect();

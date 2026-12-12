@@ -1,10 +1,10 @@
-# Cài tiện ích UCAR và chạy demo
+# Cài tiện ích TrustGate AI và chạy demo
 
 ## Cài trên Chrome
 
 1. Nếu dùng bản ZIP, giải nén để được một thư mục có `manifest.json` ở ngay cấp thư mục gốc. Trong checkout, dùng thẳng thư mục `extension/`.
 2. Mở `chrome://extensions`, bật **Developer mode**, chọn **Load unpacked** và trỏ đến thư mục chứa `manifest.json`.
-3. Tiện ích xuất hiện với tên **UCAR · TrustGate AI**. Ghim biểu tượng để mở popup từ trang cần kiểm tra.
+3. Tiện ích xuất hiện với tên **TrustGate AI**. Ghim biểu tượng để mở popup từ trang cần kiểm tra.
 4. Khởi động API ở `http://127.0.0.1:8000`. Popup dùng chỉ báo máy chủ. Web App và trang demo tĩnh được FastAPI phục vụ cùng cổng.
 
 Trên Windows, chạy `run_demo.bat` để tạo venv, cài thư viện và bật registry mô phỏng. Hoặc chạy các lệnh dưới đây từ thư mục repo trong terminal Python/WSL.
@@ -27,9 +27,9 @@ npm run dev
 
 Mở [cổng trường mô phỏng](http://demo-ute.localhost:5173/), nhập `SV001`, chọn **Tìm kiếm**, **VNPAY** rồi **Thanh toán**. Mở tiện ích và bấm **Quét trang này**. Xem **Hoạt động xác minh** ngay trong popup hoặc **Xem chi tiết trên Web App** để xem bước đã chạy, bằng chứng và khuyến nghị.
 
-Mục **UCAR đã phân tích được gì?** hiển thị ngay sau kết luận. Đọc thông tin nhận diện từ yêu cầu học phí, đích đọc từ QR và trạng thái đối chứng. Khi thiếu dữ kiện, từng dòng ghi **Chưa xác định**. Nguồn phân tích ghi **Gemini** hoặc **quy tắc cục bộ** dựa trên kết quả thực tế. Sau khi cập nhật thư mục tiện ích lên 0.2.1, bấm **Reload** trong `chrome://extensions` và quét lại trang.
+Mục **TrustGate AI đã phân tích được gì?** hiển thị ngay sau kết luận. Đọc thông tin nhận diện từ yêu cầu học phí, đích đọc từ QR và trạng thái đối chứng. Khi thiếu dữ kiện, từng dòng ghi **Chưa xác định**. Nguồn phân tích ghi **Gemini** hoặc **quy tắc cục bộ** dựa trên kết quả thực tế. Sau khi cập nhật thư mục tiện ích lên 0.2.1, bấm **Reload** trong `chrome://extensions` và quét lại trang.
 
-Bản mới nhất là **0.3.0**, được đóng gói ở `dist/ucar-chrome-extension-0.3.0.zip`. Giải nén và nạp thư mục đó, hoặc reload bản nạp từ `extension/`. Cần khởi động lại backend để popup nhận metadata Gemini mới.
+Bản mới nhất là **0.3.0**, được đóng gói ở `dist/trustgate-ai-chrome-extension-0.3.0.zip`. Giải nén và nạp thư mục đó, hoặc reload bản nạp từ `extension/`. Cần khởi động lại backend để popup nhận metadata Gemini mới.
 
 Để xác minh cấu hình Gemini thật trước khi demo, chạy từ thư mục gốc với môi trường Python đã cài dependency.
 

@@ -1,8 +1,8 @@
-# Bàn giao UCAR Chrome Extension 0.3.0
+# Bàn giao TrustGate AI Chrome Extension 0.3.0
 
-Gói bàn giao là `dist/ucar-chrome-extension-0.3.0.zip`. Giải nén và nạp thư mục chứa `manifest.json` qua **Load unpacked** trong Chrome. Mã nguồn để nạp trực tiếp nằm ở `extension/`. SHA-256 của gói là `35466746AB9565EB9564313BD1DB2779FDA8ECCB7A2568CB1B5C2E22D49E2FE6`.
+Gói bàn giao là `dist/trustgate-ai-chrome-extension-0.3.0.zip`. Giải nén và nạp thư mục chứa `manifest.json` qua **Load unpacked** trong Chrome. Mã nguồn để nạp trực tiếp nằm ở `extension/`. SHA-256 của gói là `8B3BBC9DA795812A370D4A5A9A7C3A741BBBD771A29699C6CE5D5B791D4297E3`.
 
-Popup và Web App hiển thị mục **UCAR đã phân tích được gì?** ngay dưới kết luận, gồm bên được nêu trong yêu cầu, học phí, hành động, phương thức, số tiền, tài khoản và ngân hàng trong nội dung. Các dữ kiện đọc từ QR, kết quả ghép khoản và mức độ đối chứng đích nhận có nhãn riêng. UI ghi rõ dùng Gemini hay quy tắc cục bộ, đánh dấu trường chưa xác định và giữ các định danh cá nhân đã ẩn theo response API.
+Popup và Web App hiển thị mục **TrustGate AI đã phân tích được gì?** ngay dưới kết luận, gồm bên được nêu trong yêu cầu, học phí, hành động, phương thức, số tiền, tài khoản và ngân hàng trong nội dung. Các dữ kiện đọc từ QR, kết quả ghép khoản và mức độ đối chứng đích nhận có nhãn riêng. UI ghi rõ dùng Gemini hay quy tắc cục bộ, đánh dấu trường chưa xác định và giữ các định danh cá nhân đã ẩn theo response API.
 
 ## A. Git
 
@@ -34,7 +34,7 @@ API và Web App cùng chạy bằng `python -m uvicorn backend.main:app --host 1
 
 ## H. Demo
 
-Dùng `http://demo-ute.localhost:5173` với MSSV giả lập `SV001`. Chọn VNPAY, đến trang QR và quét bằng UCAR. Menu cổng cho phép đổi đích nhận, đổi hóa đơn giữa các bước, đánh dấu QR minh họa và mô phỏng QR cần fallback từ viewport. [Kịch bản](DEMO_GUIDE.md)
+Dùng `http://demo-ute.localhost:5173` với MSSV giả lập `SV001`. Chọn VNPAY, đến trang QR và quét bằng TrustGate AI. Menu cổng cho phép đổi đích nhận, đổi hóa đơn giữa các bước, đánh dấu QR minh họa và mô phỏng QR cần fallback từ viewport. [Kịch bản](DEMO_GUIDE.md)
 
 ## I. Giới hạn
 

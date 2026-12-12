@@ -135,7 +135,7 @@ function Home() {
     navigate(paymentUrl("/student-payment", studentId, scenario));
   }
 
-  return <main className="payment-hero" data-ucar-payment-step="LOGIN_PAGE">
+  return <main className="payment-hero" data-trustgate-payment-step="LOGIN_PAGE">
     <div className="hero-container">
       <div className="hero-content">
         <section className="introduction" id="gioi-thieu">
@@ -200,11 +200,11 @@ function StudentPayment({ student, scenario }) {
       { state: { method } });
   }
 
-  return <main className="payment-hero" data-ucar-payment-step={method ? "PAYMENT_METHOD_SELECTION" : "TUITION_INFORMATION_PAGE"}>
+  return <main className="payment-hero" data-trustgate-payment-step={method ? "PAYMENT_METHOD_SELECTION" : "TUITION_INFORMATION_PAGE"}>
     <div className="student-payment-container">
       <section className="payment-panel" aria-labelledby="student-info-heading">
         <h2 id="student-info-heading">Thông tin sinh viên</h2>
-        <p data-ucar-tuition-summary>{university} yêu cầu đóng học phí {formatAmount(student.amount)} bằng chuyển khoản.
+        <p data-trustgate-tuition-summary>{university} yêu cầu đóng học phí {formatAmount(student.amount)} bằng chuyển khoản.
           {" "}MSSV {student.id}. Hóa đơn {student.invoice}.</p>
         {fields.map(([name, label, value]) => <div className="student-information-field" key={name}>
           <label htmlFor={name}>{label}</label>
@@ -248,7 +248,7 @@ function StudentPayment({ student, scenario }) {
 
 function PaymentGateway({ student, scenario }) {
   const requestedStudent = students.get(student.id === "SV001" ? "SV002" : "SV001");
-  return <main className="payment-hero" data-ucar-payment-step="PAYMENT_GATEWAY_PAGE">
+  return <main className="payment-hero" data-trustgate-payment-step="PAYMENT_GATEWAY_PAGE">
     <section className="payment-panel">
       <h1>Cổng VNPAY mô phỏng</h1>
       <p>{university} yêu cầu đóng học phí {formatAmount(requestedStudent.amount)} bằng VietQR.
@@ -274,7 +274,7 @@ function QrPayment({ student: original, scenario }) {
         <Link className="payment-identity" to="/">PAYMENT <span>DEMO</span></Link>
         <span className="payment-language"><strong>VN</strong> | EN</span>
       </header>
-      <main data-ucar-payment-step="QR_PAYMENT_PAGE">
+      <main data-trustgate-payment-step="QR_PAYMENT_PAGE">
         <div className="qr-payment-content">
           <section className="qr-payment-left" aria-labelledby="qr-heading">
             <h1 className="qr-section-heading" id="qr-heading">Ứng dụng mobile<br />quét mã</h1>

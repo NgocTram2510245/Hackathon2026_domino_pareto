@@ -27,7 +27,7 @@ from backend.verifier import WARNINGS, check_location
 from backend.vietqr_parser import qr_result
 
 T = TypeVar("T")
-_workers = ThreadPoolExecutor(max_workers=8, thread_name_prefix="ucar-harness")
+_workers = ThreadPoolExecutor(max_workers=8, thread_name_prefix="trustgate-harness")
 _slots = BoundedSemaphore(8)
 
 

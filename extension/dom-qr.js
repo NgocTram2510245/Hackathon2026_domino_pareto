@@ -5,7 +5,7 @@
   const MIN_SIDE = 32;
   const SENSITIVE = "form:has(input[type='password'], input[autocomplete='one-time-code'], input[name*='otp' i])";
   const decoder = globalThis.trustGateQrDecoder;
-  const mail = globalThis.ucarMailScope?.() || {};
+  const mail = globalThis.trustgateMailScope?.() || {};
   if (mail.isMail && !mail.root) return { codes: [], count: 0, mailScopeUnavailable: true };
   const codes = new Map();
   const seen = new Map();

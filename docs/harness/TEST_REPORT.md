@@ -1,6 +1,6 @@
 # Kiểm thử Harness
 
-Các bước được chạy ngày 12/12/2026 trên repository UCAR trong WSL. Python dùng virtualenv kiểm thử TrustGate đã có, Chromium lấy từ môi trường Playwright hiện có. Các ca browser dùng API FastAPI, Web App và Vite đang chạy trên máy.
+Các bước được chạy ngày 12/12/2026 trên repository TrustGate AI trong WSL. Python dùng virtualenv kiểm thử TrustGate đã có, Chromium lấy từ môi trường Playwright hiện có. Các ca browser dùng API FastAPI, Web App và Vite đang chạy trên máy.
 
 | Kiểm tra | Lệnh hoặc môi trường | Kết quả |
 | --- | --- | --- |

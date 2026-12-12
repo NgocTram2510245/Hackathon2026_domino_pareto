@@ -2,7 +2,7 @@
 
 Backend TrustGate cung cấp `POST /api/scan` để xác minh URL, văn bản học phí và ảnh VietQR. Xem [cách chạy demo và bàn giao DEV 3](docs/DEV_HANDOFF.md), [API contract](docs/api_contract.md) và [audit tích hợp](docs/INTEGRATION_AUDIT.md).
 
-**UCAR — Adaptive Evidence-Driven Payment Verification Harness** dùng cùng API và giao diện TrustGate. Xem [hướng dẫn demo Harness](docs/harness/DEMO_GUIDE.md), [kiến trúc](docs/harness/ARCHITECTURE.md) và [kiểm thử](docs/harness/TEST_REPORT.md).
+**TrustGate AI — Adaptive Evidence-Driven Payment Verification Harness** dùng cùng API và giao diện TrustGate. Xem [hướng dẫn demo Harness](docs/harness/DEMO_GUIDE.md), [kiến trúc](docs/harness/ARCHITECTURE.md) và [kiểm thử](docs/harness/TEST_REPORT.md).
 
 Khung nền tảng **Data-Centric Backend + AI Hybrid** (Python FastAPI + SQLite/SQLAlchemy + Pydantic + AI Cache/Offline Fallback + Frontend 3 tab Tailwind/Chart.js) cho đội 4 thành viên (**Tú · Uyên · Trâm · Linh**).
 

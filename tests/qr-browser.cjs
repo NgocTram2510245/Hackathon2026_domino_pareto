@@ -356,7 +356,7 @@ test("MV3 popup acquisition, screenshot, and API handoff", { timeout: 120000 }, 
     const originalResult = await (await original).json();
     assert.equal(originalResult.harness.qr_binding, "BOUND");
     const contextPanel = popup.locator(".context-summary");
-    assert.match(await contextPanel.innerText(), /UCAR đã phân tích được gì/);
+    assert.match(await contextPanel.innerText(), /TrustGate AI đã phân tích được gì/);
     assert.match(await contextPanel.innerText(), /Trường Demo UTE/);
     assert.match(await contextPanel.innerText(), /12\.500\.000 VND/);
     assert.match(await contextPanel.innerText(), /Quét mã VietQR/);
@@ -460,7 +460,7 @@ test("MV3 popup acquisition, screenshot, and API handoff", { timeout: 120000 }, 
     const initial = await scanBody();
     assert.equal(initial.body.journey?.consistency_status, "OBSERVED");
     await page.getByRole("button", { name: "Thanh toán", exact: true }).click();
-    await page.locator('[data-ucar-payment-step="PAYMENT_GATEWAY_PAGE"]').waitFor();
+    await page.locator('[data-trustgate-payment-step="PAYMENT_GATEWAY_PAGE"]').waitFor();
     const gateway = await scanBody();
     assert.equal(gateway.body.status, "RED", JSON.stringify({
       journey: gateway.body.journey, step: gateway.observed.request.journey?.step,
@@ -493,7 +493,7 @@ test("MV3 popup acquisition, screenshot, and API handoff", { timeout: 120000 }, 
     for (const [scenario, status] of [["destination", "RED"], ["unrelated", "YELLOW"], ["recovery", "GREEN"]]) {
       await enterScenario(scenario);
       await page.getByRole("button", { name: "Thanh toán", exact: true }).click();
-      await page.locator('[data-ucar-payment-step="QR_PAYMENT_PAGE"]').waitFor();
+      await page.locator('[data-trustgate-payment-step="QR_PAYMENT_PAGE"]').waitFor();
       if (scenario === "recovery") {
         await page.frameLocator("iframe[title='Ảnh QR mô phỏng trong khung cô lập']").locator("img").evaluate((image) => image.decode());
       } else {
@@ -517,17 +517,17 @@ test("MV3 popup acquisition, screenshot, and API handoff", { timeout: 120000 }, 
 
   await t.test("opt-in payment reminder stays local during repeated DOM updates", async () => {
     await enterScenario("valid");
-    assert.equal(await page.getByText(/UCAR: hãy quét trang/).count(), 0);
+    assert.equal(await page.getByText(/TrustGate AI: hãy quét trang/).count(), 0);
     const sendsBefore = await popup.evaluate(() => window.probe.requests.length);
     await popup.locator("#guardian").evaluate((box) => box.click());
-    await page.getByText(/UCAR: hãy quét trang/).waitFor();
+    await page.getByText(/TrustGate AI: hãy quét trang/).waitFor();
     await page.evaluate(() => {
       const main = document.querySelector("main");
       for (let index = 0; index < 50; index++) main.append(document.createElement("span"));
     });
-    assert.equal(await page.getByText(/UCAR: hãy quét trang/).count(), 1);
+    assert.equal(await page.getByText(/TrustGate AI: hãy quét trang/).count(), 1);
     assert.equal(await popup.evaluate(() => window.probe.requests.length), sendsBefore);
     await popup.locator("#guardian").evaluate((box) => box.click());
-    await page.getByText(/UCAR: hãy quét trang/).waitFor({ state: "detached" });
+    await page.getByText(/TrustGate AI: hãy quét trang/).waitFor({ state: "detached" });
   });
 });

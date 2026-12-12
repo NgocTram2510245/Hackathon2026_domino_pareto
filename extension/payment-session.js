@@ -28,7 +28,7 @@ async function setJourney(tab) {
 }
 
 function updateGuardian(enabled) {
-  globalThis.ucarStopGuardian?.();
+  globalThis.trustgateStopGuardian?.();
   if (!enabled) return;
 
   let timer;
@@ -37,7 +37,7 @@ function updateGuardian(enabled) {
     if (warning?.isConnected) return;
     const root = document.querySelector("main, [role='main']");
     if (!root) return;
-    const signals = root.querySelectorAll("button, [role='button'], img[alt], [data-ucar-payment-step]");
+    const signals = root.querySelectorAll("button, [role='button'], img[alt], [data-trustgate-payment-step]");
     for (const node of Array.from(signals).slice(0, 120)) {
       if (node.checkVisibility && !node.checkVisibility()) continue;
       const words = (node.getAttribute("alt") || node.textContent || "").trim().slice(0, 100);
@@ -46,7 +46,7 @@ function updateGuardian(enabled) {
       warning.setAttribute("role", "status");
       warning.style.cssText = "position:fixed;bottom:1rem;right:1rem;z-index:2147483647;max-width:20rem;"
         + "background:#fff7e2;color:#292114;border:1px solid #9f6f22;border-radius:8px;padding:12px;font:14px sans-serif";
-      warning.textContent = "UCAR: hãy quét trang bằng tiện ích trước khi xác nhận thanh toán.";
+      warning.textContent = "TrustGate AI: hãy quét trang bằng tiện ích trước khi xác nhận thanh toán.";
       root.after(warning);
       break;
     }
@@ -57,10 +57,10 @@ function updateGuardian(enabled) {
   observer.observe(document.body, { subtree: true, childList: true, attributes: true,
     attributeFilter: ["alt", "aria-hidden", "disabled", "hidden"] });
   check();
-  globalThis.ucarStopGuardian = () => {
+  globalThis.trustgateStopGuardian = () => {
     clearTimeout(timer);
     observer.disconnect();
     warning?.remove();
-    delete globalThis.ucarStopGuardian;
+    delete globalThis.trustgateStopGuardian;
   };
 }

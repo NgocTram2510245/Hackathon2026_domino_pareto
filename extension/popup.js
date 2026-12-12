@@ -298,7 +298,7 @@ function renderContextSummary(data) {
     !context.account && !qr.account && !qr.url && "đích nhận tiền",
   ].filter(Boolean);
   return el("section", { class: "context-summary card", "aria-label": "Kết quả phân tích ngữ cảnh" },
-    el("h3", { text: "UCAR đã phân tích được gì?" }),
+    el("h3", { text: "TrustGate AI đã phân tích được gì?" }),
     el("p", { class: "context-source", text: extraction }),
     analysis ? el("p", { class: "context-ai", text: ({
       USED: `Gemini đã bổ sung dữ kiện có căn cứ · ${analysis.calls} lượt gọi.`,
@@ -422,7 +422,7 @@ $("#guardian").addEventListener("change", async ({ target }) => {
 
 activePageTab().then(async (tab) => {
   const [state] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id }, func: () => Boolean(globalThis.ucarStopGuardian),
+    target: { tabId: tab.id }, func: () => Boolean(globalThis.trustgateStopGuardian),
   });
   $("#guardian").checked = Boolean(state?.result);
 }).catch(() => {});

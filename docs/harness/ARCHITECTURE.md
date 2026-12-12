@@ -1,4 +1,4 @@
-# Kiến trúc UCAR Harness
+# Kiến trúc TrustGate AI Harness
 
 Baseline xử lý QR → trích xuất ngữ cảnh → chạy core. Bản Harness dùng cùng đầu vào nhưng chọn công cụ theo dữ liệu sẵn có, chất lượng liên kết với khoản thu, nguồn đối chứng và giới hạn của lượt quét.
 
