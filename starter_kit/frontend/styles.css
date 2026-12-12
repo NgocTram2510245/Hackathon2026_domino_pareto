@@ -1,0 +1,61 @@
+:root {
+  color-scheme: light;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #17272c;
+  background: #edf4f3;
+}
+
+body { margin: 0; }
+
+main {
+  max-width: 740px;
+  margin: 0 auto;
+  padding: clamp(24px, 7vw, 72px) 20px;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+h2 { margin: 0; font-size: 1.35rem; font-weight: 650; }
+p { margin: 12px 0; line-height: 1.6; }
+header p { color: #3a565c; }
+
+nav, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+nav { margin: 28px 0 12px; }
+
+button {
+  padding: 8px 14px;
+  border: 1px solid #8aa9a8;
+  border-radius: 8px;
+  background: #fff;
+  color: #174344;
+  font: inherit;
+  cursor: pointer;
+}
+
+button[aria-current], button:hover:not(:disabled) { background: #174344; color: white; }
+button:disabled { opacity: .55; cursor: wait; }
+a { color: #075e55; text-decoration: underline; }
+:focus-visible { outline: 3px solid #157e74; outline-offset: 3px; }
+
+section {
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid #ccdedb;
+  border-radius: 14px;
+  background: #fff;
+}
+
+pre {
+  padding: 14px;
+  background: #edf4f3;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#chart-box { max-width: 420px; }
+[hidden] { display: none !important; }

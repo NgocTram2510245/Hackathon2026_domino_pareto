@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hackathon · Starter Kit</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script async src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script async src="https://cdn.jsdelivr.net/npm/chart.js@4" id="chart-library"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Hackathon Starter Kit</h1>
+        <p>Kiểm tra bộ khung trước mốc 08:30.</p>
+      </header>
+
+      <nav aria-label="Các phần của starter kit">
+        <button type="button" data-tab="overview" aria-controls="overview" aria-current="page">Tổng quan</button>
+        <button type="button" data-tab="data" aria-controls="data">Dữ liệu</button>
+        <button type="button" data-tab="analysis" aria-controls="analysis">Thử AI</button>
+      </nav>
+
+      <section id="overview" aria-labelledby="overview-heading">
+        <h2 id="overview-heading">Kiểm tra hệ thống</h2>
+        <p id="health" role="status">Đang kiểm tra FastAPI và SQLite…</p>
+        <div class="actions">
+          <button type="button" id="check-health">Kiểm tra lại</button>
+          <a href="/docs">Mở Swagger UI</a>
+        </div>
+      </section>
+
+      <section id="data" aria-labelledby="data-heading" hidden>
+        <h2 id="data-heading">Bản ghi mẫu</h2>
+        <p>Mẫu này dùng để kiểm tra luồng dữ liệu trước khi đội chốt đề bài.</p>
+        <pre id="sample"></pre>
+        <div id="chart-box" hidden>
+          <canvas id="sample-chart" role="img" aria-label="Điểm bản ghi mẫu"></canvas>
+        </div>
+      </section>
+
+      <section id="analysis" aria-labelledby="analysis-heading" hidden>
+        <h2 id="analysis-heading">Chạy thử phân tích</h2>
+        <p>Gửi bản ghi mẫu và đọc trường <code>source</code> để biết kết quả đến từ Gemini hay fallback.</p>
+        <div class="actions">
+          <button type="button" data-demo="offline">Thử fallback offline</button>
+          <button type="button" data-demo="auto">Thử chế độ tự động</button>
+        </div>
+        <p id="demo-status" role="status"></p>
+        <pre id="demo-result" class="tabular-nums" hidden></pre>
+      </section>
+    </main>
+  </body>
+</html>
