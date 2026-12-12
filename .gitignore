@@ -7,3 +7,10 @@ __pycache__/
 .env
 .pytest_cache/
 checklist_state.json
+
+# Windows/WSL download metadata (names with ":" break checkout on Windows)
+*Zone.Identifier
+# Screenshots of real websites or real people stay out of the repo
+university-payment-simulation/images/*.jpg
+university-payment-simulation/images/*.png
+university-payment-simulation/images/page1/*.jpg
