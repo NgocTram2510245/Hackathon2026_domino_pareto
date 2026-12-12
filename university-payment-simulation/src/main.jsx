@@ -5,12 +5,42 @@ import { formatAmount, paymentFee, students, university } from "./students.js";
 import "./styles.css";
 
 const paymentMethods = ["ACB", "VNPAY", "BIDV", "AGRIBANK"];
+const historicalInvoices = [
+  { id: "DEMO-H001", created: "11/09/2026 18:52:03", expires: "11/09/2026 19:52:03", amount: 23000000 },
+  { id: "DEMO-H002", created: "10/04/2026 19:54:12", expires: "12/04/2026 19:54:12", amount: 2500000 },
+];
 const bankingApps = [
   "ACB", "Agribank", "BIDV", "Vietcombank", "VietinBank", "Techcombank",
   "MB", "VPBank", "Sacombank", "TPBank", "HDBank", "VIB",
   "SHB", "MSB", "OCB", "SeABank", "Nam A Bank", "PVcomBank",
   "Eximbank", "LPBank", "ABBank",
 ];
+
+const images = import.meta.glob(["../images/page1/{vnpay,vnpayqr,vietcombank}.png", "../images/page2/{VnPayQR,BIDV}.png", "../images/page3/*.{png,jpg,jpe}"], {
+  eager: true, query: "?url", import: "default",
+});
+const appImages = {
+  ACB: "acb.png", Agribank: "agri.png", BIDV: "bidv.jpe", Vietcombank: "vcb.png",
+  VietinBank: "viettin.jpg", Techcombank: "techcom.png", MB: "mb_bank.jpe", VPBank: "VP_Bank.jpe",
+  Sacombank: "sacombank.jpg", TPBank: "TP_BANK.jpe", HDBank: "hdbank.jpg", VIB: "VIB.png",
+  SHB: "Logo-SHB.png", OCB: "ocb.png", SeABank: "SeABank.jpg", "Nam A Bank": "Logo-Nam-A-Bank.png",
+  PVcomBank: "PVBank.jpe", Eximbank: "eximbank.jpg", LPBank: "LP Bank.png", ABBank: "ABBank.png",
+};
+const partnerImages = { VNPAY: "vnpay.png", "VNPAY QR": "vnpayqr.png", Vietcombank: "vietcombank.png" };
+const methodImages = { ACB: "page3/acb.png", VNPAY: "page2/VnPayQR.png", BIDV: "page2/BIDV.png", AGRIBANK: "page3/agri.png" };
+
+function ProviderGraphic({ path, name }) {
+  return path
+    ? <img className="provider-graphic" src={images["../images/" + path]} alt={name} />
+    : <span className="provider-fallback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 8 10-5 10 5H2zm3 3v7m5-7v7m5-7v7m4-7v7M2 21h20" /></svg>{name}</span>;
+}
+
+function ContactMarks() {
+  return <svg className="contact-marks" viewBox="0 0 56 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>
+    <rect x="32" y="4" width="22" height="16" rx="2"/><path d="m33 6 10 8 10-8"/>
+  </svg>;
+}
 
 function PortalLinks({ showHome = false }) {
   return <>
@@ -40,11 +70,14 @@ function UniversityLayout() {
         <Link className="university-identity" to="/">
           <svg viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#0567AD" d="M24 2 44 10v14c0 10-8 17-20 22C12 41 4 34 4 24V10z" />
+            <path fill="none" stroke="#a8d9f4" d="m24 5 17 7v12c0 8-6 14-17 19C13 38 7 32 7 24V12z" />
             <path fill="none" stroke="#fff" strokeWidth="2" d="M24 18c-4-3-8-3-13-2v13c5-1 9 0 13 3 4-3 8-4 13-3V16c-5-1-9-1-13 2zm0 0v14" />
           </svg>
           <span><strong>{university}</strong><small>Demo University</small></span>
         </Link>
-        <span className="portal-title">Cổng thanh toán trực tuyến</span>
+        <div><span className="portal-title">Cổng thanh toán trực tuyến</span>
+          <div className="simulation-notice"><strong>DEMO</strong> · Không thanh toán thật</div>
+        </div>
       </div>
     </header>
     <Outlet />
@@ -63,8 +96,10 @@ function UniversityLayout() {
           <h2>Hỗ trợ</h2>
           <div className="footer-links"><PortalLinks /></div>
           <h2 className="footer-connect">Kết nối</h2>
+          <ContactMarks />
         </section>
       </div>
+      <div className="footer-strip"><div>{university} · Cổng thanh toán mô phỏng</div></div>
     </footer>
   </>;
 }
@@ -121,7 +156,7 @@ function Home() {
         <button type="button" className="partner-arrow" aria-label="Đối tác trước" onClick={() => setPartnerOffset((partnerOffset + 2) % 3)}>‹</button>
         {partners.map((_, index) => {
           const partner = partners[(partnerOffset + index) % partners.length];
-          return <div className="payment-partner-tile" key={partner}>{partner}<small>Mô phỏng</small></div>;
+          return <div className="payment-partner-tile" key={partner}><ProviderGraphic path={"page1/" + partnerImages[partner]} name={partner} /></div>;
         })}
         <button type="button" className="partner-arrow" aria-label="Đối tác tiếp theo" onClick={() => setPartnerOffset((partnerOffset + 1) % 3)}>›</button>
       </section>
@@ -162,7 +197,7 @@ function StudentPayment({ student }) {
         <div className="payment-methods">
           {paymentMethods.map((name) => <label className={"payment-method" + (method === name ? " is-selected" : "")} key={name}>
             <input type="radio" name="payment_method" value={name} checked={method === name} onChange={() => setMethod(name)} />
-            <span>{name}<small>Mô phỏng</small></span>
+            <ProviderGraphic path={methodImages[name]} name={name} />
           </label>)}
         </div>
         <div className="payment-fee-information" aria-live="polite">
@@ -170,10 +205,24 @@ function StudentPayment({ student }) {
           <p>- Phí thanh toán mô phỏng: {formatAmount(paymentFee)}</p>
           {method && method !== "VNPAY" && <p>Chọn VNPAY mô phỏng để tiếp tục.</p>}
         </div>
+        <p className="payment-instruction">Chọn VNPAY, sau đó nhấn “Thanh toán” để xem mã QR thử nghiệm.</p>
         <div className="payment-action">
           <button className="payment-submit-button primary-button" type="submit" disabled={method !== "VNPAY"}>Thanh toán</button>
         </div>
       </form>
+      <section className="invoice-list" aria-labelledby="invoice-list-title">
+        <h2 id="invoice-list-title">Danh sách hóa đơn</h2>
+        <table aria-labelledby="invoice-list-title">
+          <thead><tr>{["Mã hóa đơn", "Ngày tạo", "Ngày hết hạn", "Tổng", "Thanh toán"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <tbody>
+            <tr><td>{student.invoice}</td><td>—</td><td>—</td><td>{formatAmount(student.amount)}</td><td>Chưa thanh toán</td></tr>
+            {historicalInvoices.map((invoice) => <tr key={invoice.id}>
+              <td>{invoice.id}</td><td>{invoice.created}</td><td>{invoice.expires}</td>
+              <td>{formatAmount(invoice.amount)}</td><td>Đã thanh toán</td>
+            </tr>)}
+          </tbody>
+        </table>
+      </section>
     </div>
   </main>;
 }
@@ -192,7 +241,6 @@ function QrPayment({ student }) {
         <span className="payment-language"><strong>VN</strong> | EN</span>
       </header>
       <main>
-        <p className="qr-information-banner">Đây là giao diện thanh toán mô phỏng phục vụ kiểm thử. Mã QR bên dưới không thực hiện giao dịch tài chính.</p>
         <div className="qr-payment-content">
           <section className="qr-payment-left" aria-labelledby="qr-heading">
             <h1 className="qr-section-heading" id="qr-heading">Ứng dụng mobile<br />quét mã</h1>
@@ -203,6 +251,7 @@ function QrPayment({ student }) {
               </div>
               <figcaption className="qr-caption">Scan to Pay</figcaption>
             </figure>
+            <p className="simulation-notice"><strong>DEMO</strong> · Mã QR không thực hiện thanh toán thật.</p>
             <h2 className="invoice-heading">Thanh toán hóa đơn</h2>
             <dl className="invoice-details">
               {invoiceRows.map(([label, value], index) => <div className={"invoice-row" + (index === 2 ? " invoice-total" : "")} key={label}>
@@ -221,12 +270,12 @@ function QrPayment({ student }) {
           <section aria-labelledby="apps-heading">
             <h2 className="supported-apps-heading" id="apps-heading">Sử dụng ứng dụng hỗ trợ thanh toán QR</h2>
             <ul className="supported-apps-grid">
-              {bankingApps.map((name) => <li className="supported-app-tile" key={name}>{name}</li>)}
+              {bankingApps.map((name) => <li className="supported-app-tile" key={name}><ProviderGraphic path={appImages[name] && "page3/" + appImages[name]} name={name} /></li>)}
             </ul>
           </section>
         </div>
       </main>
-      <footer className="qr-payment-footer">Payment Simulation — Hackathon Demo</footer>
+      <footer className="qr-payment-footer"><span className="payment-identity">PAYMENT <span>DEMO</span></span><span>Payment Simulation — Hackathon Demo</span><ContactMarks /></footer>
     </div>
   </div>;
 }
@@ -256,7 +305,6 @@ function App() {
   }, [pathname, search, hash, key]);
 
   return <>
-    <div className="simulation-banner">DEMO — WEBSITE MÔ PHỎNG — KHÔNG THANH TOÁN THẬT</div>
     <Routes>
       <Route element={<UniversityLayout />}>
         <Route index element={<Home />} />
