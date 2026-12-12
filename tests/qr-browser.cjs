@@ -232,6 +232,46 @@ test("MV3 popup acquisition, screenshot, and API handoff", { timeout: 120000 }, 
     assert.equal(result.captures, 1);
   });
 
+  await t.test("empty decoder output needs confirmed finder patterns to block a decoded QR", async () => {
+    await open("/empty");
+    await page.addScriptTag({ path: join(root, "extension", "vendor", "jsQR.js") });
+    await page.addScriptTag({ path: join(root, "extension", "qr-decoder.js") });
+    const results = await page.evaluate(async ({ dataUrl, expected }) => {
+      const image = await createImageBitmap(await (await fetch(dataUrl)).blob());
+      const canvas = new OffscreenCanvas(560, 320);
+      canvas.getContext("2d").drawImage(image, 280, 36, 240, 240);
+      image.close();
+      const decode = window.jsQR;
+      const outcomes = [];
+      for (const confirmed of [false, true]) {
+        let first = true;
+        window.jsQR = (pixels, width, height, options) => {
+          if (!first) return decode(pixels, width, height, options);
+          first = false;
+          const topLeft = { x: 32, y: 32 };
+          const topRight = { x: 116, y: 32 };
+          const bottomLeft = { x: 32, y: 116 };
+          if (confirmed) options.onLocate({ topLeft, topRight, bottomLeft });
+          return {
+            chunks: [], data: "",
+            location: { topLeftCorner: topLeft, topRightCorner: topRight, bottomLeftCorner: bottomLeft,
+              bottomRightCorner: { x: 116, y: 116 } },
+          };
+        };
+        const result = await window.trustGateQrDecoder.scan(canvas, canvas.width, canvas.height,
+          performance.now() + 3000);
+        outcomes.push({ correctPayload: result.codes.length === 1 && result.codes[0].raw === expected,
+          suspected: result.suspected });
+      }
+      window.jsQR = decode;
+      return outcomes;
+    }, { dataUrl, expected: vietqr });
+    assert.deepEqual(results, [
+      { correctPayload: true, suspected: false },
+      { correctPayload: true, suspected: true },
+    ]);
+  });
+
   await t.test("distinct QR payloads in DOM and in one screenshot are ambiguous", async () => {
     for (const path of ["/multi", "/multi-screen", "/multi-scale"]) {
       await open(path);

@@ -120,8 +120,10 @@
             box: bounds(corners, area, canvas),
           });
           if (codes.size >= 2) return { codes: [...codes.values()], suspected: false, limited };
-        } else {
-          unreadable.push(bounds(corners, area, canvas));
+        } else if (located) {
+          // An empty decoder result can come from page graphics or text.
+          // Require confirmed finder patterns before treating it as another QR.
+          unreadable.push(bounds(finderCorners(located), area, canvas));
         }
         mask(context, corners);
       }

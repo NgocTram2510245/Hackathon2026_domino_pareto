@@ -43,7 +43,7 @@ Chrome cấp quyền chụp tab qua `activeTab` hiện có. Manifest giữ nguy�
 | Kiểm tra | Kết quả |
 | --- | --- |
 | `python -m pytest tests/ tests/contract/scan_http.py -q` | 219 pass trên workspace hiện tại. Môi trường test phát cảnh báo Starlette về `httpx`. |
-| `node --test tests/qr-browser.cjs` | 16 pass theo Node test runner trên workspace hiện tại, gồm suite cha và 15 ca con trên Chromium 143 với API FastAPI cục bộ. |
+| `node --test tests/qr-browser.cjs` | 17 pass theo Node test runner, gồm suite cha và 16 ca con trên Chromium 143 với API FastAPI cục bộ. |
 | `vite build` cho `university-payment-simulation` | Pass. Vite báo bỏ qua chỉ thị `"use client"` của React Router khi bundle. |
 | `node --check` và `git diff --check` | Pass. Repo không khai báo lệnh lint cho extension. Chrome nạp extension dạng unpacked. |
 
@@ -59,3 +59,7 @@ Ca Chromium gồm email mô phỏng, ảnh không có tên hoặc alt liên quan
 4. Khi cần debug, mở Inspect popup trên Chrome và bật mức **Verbose**. Theo dõi `DOM_SCAN_STARTED`, `DOM_IMAGE_ACCESS_FAILED`, `SCREENSHOT_FALLBACK_STARTED`, `SCREENSHOT_CAPTURE_SUCCESS` và `QR_DECODE_SUCCESS` để biết lượt dùng lớp nào.
 
 Giới hạn còn lại gồm ảnh ngoài viewport, mã bị che hoặc quá nhỏ để đọc, và ảnh hỏng đến mức mất cụm định vị. Lượt quét có giới hạn thời gian và chỉ quan sát phần đang hiển thị của các iframe bị hạn chế truy cập. Những trường hợp này có thể cần đưa mã vào màn hình hoặc chọn ảnh gốc.
+
+## Sửa lỗi khung xem Gmail trong bản 0.1.1
+
+Một ảnh chụp viewport Gmail tái hiện trường hợp có một VietQR đọc được và một kết quả decoder rỗng từ phần giao diện bên cạnh. Bản 0.1.0 coi kết quả rỗng là một mã thứ hai chưa đọc được và giữ lại payload VietQR. Bản 0.1.1 chỉ coi kết quả rỗng là vùng QR nghi ngờ khi xác nhận được ba cụm định vị. Một mã thật khác chưa đọc được vẫn có thể khiến extension yêu cầu ảnh riêng của khoản đang kiểm tra.
