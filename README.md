@@ -1,1 +1,1 @@
-# Hackathon2026---domino-pareto
+# Hackathon2026_domino&pareto
